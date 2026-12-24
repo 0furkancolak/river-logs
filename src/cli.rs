@@ -12,7 +12,7 @@ mod tests;
 pub const HELP: &str = "\
 Follows several log files and commands at once.
 
-Usage: log-viewer [OPTIONS] [FILE]...
+Usage: river-logs [OPTIONS] [FILE]...
 
 Options:
   -c, --config <FILE>    TOML file that defines sources

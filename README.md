@@ -1,4 +1,4 @@
-# log-viewer
+# river-logs
 
 Birden çok log dosyasını ve komutun çıktısını aynı anda izler, hepsini tek ekranda birleştirir.
 
@@ -15,7 +15,7 @@ Rust'ın güncel kararlı sürümü yeterlidir.
 
 ```sh
 cargo build --release
-./target/release/log-viewer /var/log/syslog uygulama.log
+./target/release/river-logs /var/log/syslog uygulama.log
 ```
 
 Komut izlemek için kaynakları bir TOML dosyasında tanımlayabilirsiniz:
@@ -35,9 +35,9 @@ command = ["sh", "-c", "docker logs -f db | grep -v healthcheck"]
 ```
 
 ```sh
-log-viewer --config kaynaklar.toml
-log-viewer --config kaynaklar.toml baska.log --level warn --filter timeout
-log-viewer --plain uygulama.log | grep odeme
+river-logs --config kaynaklar.toml
+river-logs --config kaynaklar.toml baska.log --level warn --filter timeout
+river-logs --plain uygulama.log | grep odeme
 ```
 
 Düz çıktı şöyle görünür:
@@ -49,7 +49,7 @@ api    | -- command ended (exit status: 255), restarting in 1 s
 worker | 2026-12-24 10:00:00 ERROR after rotation
 ```
 
-`--` ile başlayan satırlar log-viewer'ın kendi bildirimleridir. Düz çıktıda stderr'e yazılır, log
+`--` ile başlayan satırlar programın kendi bildirimleridir. Düz çıktıda stderr'e yazılır, log
 satırları stdout'a gider.
 
 ### Seçenekler
@@ -119,6 +119,6 @@ cargo test --locked
 - Komutlar terminale erişemez, bu yüzden `ssh` parola soramaz. Anahtarla giriş gerekir.
 - `ssh` koptuğunda uzaktaki komutun kapanması karşı tarafa bağlıdır. Yeniden bağlanan komut eski satırları
   tekrar gösterebilir (`journalctl -n 0 -f` bunu önler).
-- log-viewer SIGKILL ile öldürülürse komutlarını kapatamaz. Kendi oturumunu açan alt süreçler de kapatılmaz.
+- river-logs SIGKILL ile öldürülürse komutlarını kapatamaz. Kendi oturumunu açan alt süreçler de kapatılmaz.
 - Düz çıktıda okuyan taraf kapanırsa (`| head`), program bunu bir sonraki satırı yazarken fark eder.
 - En çok 64 kaynak izlenir. Windows desteklenmez.

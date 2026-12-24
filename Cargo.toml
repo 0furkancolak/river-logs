@@ -1,5 +1,5 @@
 [package]
-name = "log-viewer"
+name = "river-logs"
 version = "0.1.0"
 edition = "2024"
 description = "Follows several log files and commands on one screen"

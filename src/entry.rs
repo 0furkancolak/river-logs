@@ -27,7 +27,7 @@ pub enum Body {
     Json { time: Option<String>, message: String },
     /// Any other line, shown as it came.
     Text(String),
-    /// A message from log-viewer about the source itself.
+    /// A message from river-logs about the source itself.
     Notice(String),
 }
 

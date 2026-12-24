@@ -329,18 +329,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
-name = "log-viewer"
-version = "0.1.0"
-dependencies = [
- "ratatui",
- "rustix",
- "serde",
- "serde_json",
- "signal-hook",
- "toml",
-]
-
-[[package]]
 name = "lru"
 version = "0.18.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -550,6 +538,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
 dependencies = [
  "bitflags",
+]
+
+[[package]]
+name = "river-logs"
+version = "0.1.0"
+dependencies = [
+ "ratatui",
+ "rustix",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "toml",
 ]
 
 [[package]]

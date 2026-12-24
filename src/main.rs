@@ -19,7 +19,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("log-viewer: {message}");
+            eprintln!("river-logs: {message}");
             ExitCode::from(FAILURE)
         }
     }
@@ -28,7 +28,7 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     match cli::parse(std::env::args_os().skip(1))? {
         Command::Help => print!("{}", cli::HELP),
-        Command::Version => println!("log-viewer {}", env!("CARGO_PKG_VERSION")),
+        Command::Version => println!("river-logs {}", env!("CARGO_PKG_VERSION")),
         Command::Follow(options) => app::follow(options)?,
     }
     Ok(())

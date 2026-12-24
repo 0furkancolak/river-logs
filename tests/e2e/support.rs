@@ -15,7 +15,7 @@ pub const PATIENCE: Duration = Duration::from_secs(15);
 const CHECK_INTERVAL: Duration = Duration::from_millis(20);
 
 pub fn program() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_log-viewer"))
+    Command::new(env!("CARGO_BIN_EXE_river-logs"))
 }
 
 /// A directory that is removed at the end of the test.
@@ -25,7 +25,7 @@ impl TempDir {
     pub fn new() -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let unique =
-            format!("log-viewer-e2e-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+            format!("river-logs-e2e-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let path = std::env::temp_dir().join(unique);
         fs::create_dir(&path).unwrap();
         Self(path)
@@ -53,7 +53,7 @@ pub fn append(path: &Path, text: &str) {
     file.write_all(text.as_bytes()).unwrap();
 }
 
-/// A running log-viewer in plain mode. It is stopped at the end of the test.
+/// A running river-logs in plain mode. It is stopped at the end of the test.
 pub struct Viewer {
     child: Child,
     lines: Receiver<String>,
