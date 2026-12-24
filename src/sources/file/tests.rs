@@ -146,6 +146,8 @@ fn reports_a_missing_file_once_and_reads_it_in_full_when_it_appears() {
     let mut follower = Follower::new(dir.log(), 1, &sink);
     let notices = poll(&mut follower, &entries);
     assert_eq!(notices.len(), 1);
+    let expected_start = format!("-- {}: No such file", dir.log().display());
+    assert!(notices[0].starts_with(&expected_start), "{notices:?}");
     assert!(notices[0].ends_with("waiting for the file"), "{notices:?}");
     assert!(poll(&mut follower, &entries).is_empty());
     append(&dir.log(), "one\ntwo\n");
@@ -160,5 +162,6 @@ fn refuses_what_is_not_a_regular_file() {
     let dir = TempDir::new();
     let (sink, entries) = test_sink();
     let mut follower = Follower::new(dir.0.clone(), 1, &sink);
-    assert_eq!(poll(&mut follower, &entries), ["-- not a regular file, waiting for the file"]);
+    let expected = format!("-- {}: not a regular file, waiting for the file", dir.0.display());
+    assert_eq!(poll(&mut follower, &entries), [expected]);
 }

@@ -131,3 +131,13 @@ fn bad_input_fails_with_a_reason() {
         assert!(errors.contains(reason), "{errors}");
     }
 }
+
+#[test]
+fn a_missing_file_of_the_config_is_reported_with_its_path() {
+    let dir = TempDir::new();
+    let config = dir.write("s.toml", "[[source]]\nname = 'api'\nfile = 'logs/api.log'\n");
+    let viewer = Viewer::start(program().arg(format!("--config={}", config.display())));
+    let notice = viewer.next_notice();
+    let path = dir.path("logs/api.log");
+    assert!(notice.starts_with(&format!("api | -- {}: No such file", path.display())), "{notice}");
+}

@@ -124,7 +124,7 @@ impl<'a> Follower<'a> {
         if self.problem.as_ref() == Some(&problem) {
             return Ok(());
         }
-        self.sink.notice(&format!("{problem}, waiting for the file"))?;
+        self.sink.notice(&format!("{}: {problem}, waiting for the file", self.path.display()))?;
         self.problem = Some(problem);
         Ok(())
     }
