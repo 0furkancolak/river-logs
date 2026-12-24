@@ -1,7 +1,7 @@
 //! Runs the real program without a terminal.
 
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::process::Stdio;
 
 use crate::support::{TempDir, Viewer, append, program, wait_for_exit, wait_until_process_is_gone};
@@ -123,6 +123,7 @@ fn bad_input_fails_with_a_reason() {
         (vec![], "no sources given"),
         (vec!["--config".into(), dir.path("missing.toml")], "No such file"),
         (vec!["--config".into(), broken], "TOML parse error"),
+        (vec!["--regex".into(), "--filter=(".into(), "a.log".into()], "bad regular expression"),
     ];
     for (args, reason) in cases {
         let output = program().args(args).stdin(Stdio::null()).output().unwrap();
@@ -140,4 +141,40 @@ fn a_missing_file_of_the_config_is_reported_with_its_path() {
     let notice = viewer.next_notice();
     let path = dir.path("logs/api.log");
     assert!(notice.starts_with(&format!("api | -- {}: No such file", path.display())), "{notice}");
+}
+
+#[test]
+fn reads_the_standard_input_to_its_end() {
+    let mut child = program()
+        .args(["-", "--level=warn"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"INFO a\nlevel=warn b\n\x1b[31mERROR c").unwrap();
+    assert!(wait_for_exit(&mut child).success());
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "stdin | level=warn b\nstdin | ERROR c\n");
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "stdin | -- the input ended\n");
+}
+
+#[test]
+fn filters_with_expressions_and_in_fields() {
+    let dir = TempDir::new();
+    let log = dir.write(
+        "a.log",
+        "{\"msg\":\"one\",\"status\":500}\n{\"msg\":\"two\",\"status\":503}\n{\"msg\":\"three\",\"status\":200}\n",
+    );
+    let options = ["--regex", "--fields", "--filter=^status=5", "--exclude", "^one$"];
+    let viewer = Viewer::start(program().args(options).arg(log));
+    assert_eq!(viewer.next_line(), "a.log | two");
+}
+
+#[cfg(not(feature = "gui"))]
+#[test]
+fn the_window_option_explains_how_to_get_a_window() {
+    let output = program().args(["--gui", "a.log"]).stdin(Stdio::null()).output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8(output.stderr).unwrap().contains("--features gui"));
 }

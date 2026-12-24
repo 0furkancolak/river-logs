@@ -14,6 +14,7 @@ mod backoff;
 mod command;
 mod file;
 mod lines;
+mod pipe;
 mod process;
 
 /// A full channel slows the sources down instead of using more memory.
@@ -33,6 +34,7 @@ pub struct SourceSpec {
 pub enum SourceKind {
     File(PathBuf),
     Command(Vec<String>),
+    StandardInput,
 }
 
 /// The running sources. Dropping it stops them and waits until no child process is left.
@@ -59,9 +61,12 @@ impl Sources {
     fn start_one(&mut self, kind: SourceKind, initial_lines: usize, sink: Sink) -> io::Result<()> {
         let thread = thread::Builder::new();
         match kind {
-            // File threads own nothing that outlives the program, so nobody waits for them.
+            // These threads own nothing that outlives the program, so nobody waits for them.
             SourceKind::File(path) => {
                 thread.spawn(move || file::follow(path, initial_lines, &sink))?;
+            }
+            SourceKind::StandardInput => {
+                thread.spawn(move || follow_standard_input(&sink))?;
             }
             SourceKind::Command(command) => {
                 self.command_threads.push(thread.spawn(move || command::keep_running(&command, &sink))?);
@@ -79,6 +84,11 @@ impl Drop for Sources {
             let _ = thread.join();
         }
     }
+}
+
+fn follow_standard_input(sink: &Sink) -> Result<(), Stopped> {
+    pipe::deliver_lines(io::stdin(), sink)?;
+    sink.notice("the input ended")
 }
 
 /// The program is stopping, so the source must end.

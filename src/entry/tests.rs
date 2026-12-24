@@ -71,6 +71,13 @@ fn finds_levels_for_the_filter() {
         (r#"{"level":"alert","msg":"a"}"#, Some(Level::Fatal)),
         (r#"{"level":"emergency","msg":"a"}"#, Some(Level::Fatal)),
         (r#"{"level":"crit","msg":"a"}"#, Some(Level::Fatal)),
+        ("time=2026-01-02T03:04:05Z level=warn msg=\"no ERROR here\"", Some(Level::Warn)),
+        ("ts=1 Level: \"error\" x", Some(Level::Error)),
+        ("severity=critical", Some(Level::Fatal)),
+        (r#"{"level":"debug","msg":"cut"#, Some(Level::Debug)),
+        ("sublevel=error", None),
+        ("level error", None),
+        ("level=3 INFO x", Some(Level::Info)),
         ("an error in prose", None),
         ("ERRORS counted", None),
         (r#"{"level":"error","code":1}"#, Some(Level::Error)),
@@ -93,4 +100,20 @@ fn formats_epoch_numbers_in_every_unit() {
     assert_eq!(timestamp::format_epoch(4107542400.0).as_deref(), Some("2100-03-01T00:00:00.000Z"));
     assert_eq!(timestamp::format_epoch(-1.0), None);
     assert_eq!(timestamp::format_epoch(1e30), None);
+}
+
+#[test]
+fn keeps_every_field_of_json_lines() {
+    let line = r#"{"msg":"m","code":7,"http":{"status":503},"stack":"a\n\tb\u001b[2J","x":null}"#;
+    let entry = LogEntry::from_line(0, line.as_bytes());
+    let fields: Vec<(&str, &str)> =
+        entry.fields.iter().map(|field| (field.name.as_str(), field.value.as_str())).collect();
+    let mut expected =
+        [("code", "7"), ("http", r#"{"status":503}"#), ("msg", "m"), ("stack", "a\n    b"), ("x", "null")];
+    let mut sorted = fields.clone();
+    sorted.sort();
+    expected.sort();
+    assert_eq!(sorted, expected);
+    assert!(LogEntry::from_line(0, b"plain").fields.is_empty());
+    assert_eq!(LogEntry::from_line(0, br#"{"a":1}"#).fields.len(), 1);
 }

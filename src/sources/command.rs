@@ -1,12 +1,12 @@
 //! Keeps a command running and delivers its output.
 
-use std::io::{ErrorKind, Read};
+use std::io::Read;
 use std::process::ExitStatus;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use super::backoff::Backoff;
-use super::lines::LineSplitter;
+use super::pipe::deliver_lines;
 use super::process::ProcessGroup;
 use super::{Sink, Stopped};
 
@@ -16,7 +16,6 @@ mod tests;
 const EXIT_CHECK_INTERVAL: Duration = Duration::from_millis(50);
 /// A descendant that left the process group can keep the output open, so waiting is limited.
 const LAST_OUTPUT_LIMIT: Duration = Duration::from_secs(1);
-const READ_BUFFER_BYTES: usize = 8 * 1024;
 
 /// Restarts the command each time it ends, until the program stops.
 pub fn keep_running(command: &[String], sink: &Sink) {
@@ -50,21 +49,9 @@ fn run_once(command: &[String], sink: &Sink) -> Result<String, Stopped> {
     Ok(outcome)
 }
 
-fn read_lines(mut pipe: impl Read + Send + 'static, sink: &Sink) -> JoinHandle<Result<(), Stopped>> {
+fn read_lines(pipe: impl Read + Send + 'static, sink: &Sink) -> JoinHandle<Result<(), Stopped>> {
     let sink = sink.clone();
-    thread::spawn(move || {
-        let mut splitter = LineSplitter::default();
-        let mut buffer = [0; READ_BUFFER_BYTES];
-        loop {
-            match pipe.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(count) => splitter.push(&buffer[..count]).iter().try_for_each(|line| sink.line(line))?,
-                Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                Err(_) => break,
-            }
-        }
-        splitter.finish().map_or(Ok(()), |line| sink.line(&line))
-    })
+    thread::spawn(move || deliver_lines(pipe, &sink))
 }
 
 fn wait_for_exit(process: &mut ProcessGroup, sink: &Sink) -> Result<String, Stopped> {

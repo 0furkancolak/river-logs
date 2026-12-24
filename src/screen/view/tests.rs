@@ -1,7 +1,16 @@
 use super::*;
+use crate::filter::Syntax;
+
+fn no_filter() -> Filter {
+    Filter::compile(FilterSpec::default()).unwrap()
+}
+
+fn set_text(view: &mut View, text: &str) {
+    view.change_filter(|spec| spec.include = text.into());
+}
 
 fn view_with(lines: std::ops::Range<usize>, max_lines: usize) -> View {
-    let mut view = View::new(&["app".into()], Filter::new("", None), max_lines);
+    let mut view = View::new(&["app".into()], no_filter(), max_lines);
     view.page_height = 3;
     push_lines(&mut view, lines);
     view
@@ -14,13 +23,13 @@ fn push_lines(view: &mut View, lines: std::ops::Range<usize>) {
 }
 
 fn page(view: &View) -> Vec<String> {
-    view.page().iter().map(|entry| entry.to_string()).collect()
+    view.page().map(|entry| entry.to_string()).collect()
 }
 
 #[test]
 fn keeps_a_bounded_number_of_lines() {
     let view = view_with(0..100, 10);
-    assert_eq!(view.entries.len(), 10);
+    assert!(view.has_dropped_lines());
     assert_eq!(page(&view), ["97", "98", "99"]);
 }
 
@@ -87,28 +96,28 @@ fn a_paused_page_loses_only_lines_dropped_from_memory() {
 #[test]
 fn scrolling_visits_only_lines_the_filter_shows() {
     let mut view = view_with(0..50, 100);
-    view.filter.set_text("5");
+    set_text(&mut view, "5");
     assert_eq!(page(&view), ["25", "35", "45"]);
     view.scroll_up(1);
     assert_eq!(page(&view), ["15", "25", "35"]);
-    view.clear_filter_text();
+    set_text(&mut view, "");
     assert_eq!(page(&view), ["33", "34", "35"]);
 }
 
 #[test]
 fn the_filter_draft_is_bounded_and_applied_only_when_accepted() {
     let mut view = view_with(0..10, 100);
-    view.start_editing();
+    view.start_editing(PatternKind::Include);
     "77".chars().for_each(|character| view.type_character(character));
     view.erase_character();
     assert_eq!(page(&view), ["7", "8", "9"]);
     view.accept_draft();
     assert_eq!(page(&view), ["7"]);
-    view.start_editing();
+    view.start_editing(PatternKind::Include);
     (0..1000).for_each(|_| view.type_character('x'));
-    assert_eq!(view.draft().unwrap().len(), MAX_FILTER_CHARS);
+    assert_eq!(view.draft().unwrap().text.len(), MAX_PATTERN_CHARS);
     view.cancel_draft();
-    assert_eq!(view.filter().text(), "7");
+    assert_eq!(view.spec().include, "7");
 }
 
 #[test]
@@ -124,13 +133,13 @@ fn scrolling_back_does_not_count_old_lines_as_new() {
 #[test]
 fn new_lines_are_counted_through_the_filter() {
     let mut view = view_with(0..10, 1000);
-    view.filter.set_text("5");
+    set_text(&mut view, "5");
     view.toggle_pause();
     push_lines(&mut view, 10..30);
     assert_eq!(view.new_lines(), 2);
-    view.clear_filter_text();
+    set_text(&mut view, "");
     assert_eq!(view.new_lines(), 20);
-    view.cycle_level();
+    view.change_filter(FilterSpec::cycle_level);
     assert_eq!(view.new_lines(), 0);
 }
 
@@ -168,4 +177,32 @@ fn scrolling_up_keeps_a_short_frozen_page() {
     push_lines(&mut view, 1..5);
     view.scroll_up(1);
     assert_eq!(page(&view), ["0"]);
+}
+
+#[test]
+fn an_invalid_expression_is_explained_and_changes_nothing() {
+    let mut view = view_with(0..10, 100);
+    set_text(&mut view, "7");
+    view.change_filter(|spec| spec.syntax = Syntax::Regex);
+    view.start_editing(PatternKind::Exclude);
+    view.type_character('(');
+    view.accept_draft();
+    assert!(view.error().unwrap().contains("unclosed group"));
+    assert_eq!(view.draft().unwrap().text, "(");
+    assert_eq!(view.spec().exclude, "");
+    assert_eq!(page(&view), ["7"]);
+
+    view.clear_error();
+    view.erase_character();
+    view.accept_draft();
+    assert!(view.error().is_none() && view.draft().is_none());
+}
+
+#[test]
+fn a_plain_text_that_is_no_expression_keeps_the_syntax() {
+    let mut view = view_with(0..3, 100);
+    set_text(&mut view, "(");
+    view.change_filter(|spec| spec.syntax = Syntax::Regex);
+    assert!(view.error().is_some());
+    assert_eq!(view.spec().syntax, Syntax::Text);
 }

@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use super::{Level, timestamp};
+use super::{Field, Level, timestamp};
 use crate::sanitize::strip_controls;
 
 const TIME_KEYS: [&str; 4] = ["time", "timestamp", "@timestamp", "ts"];
@@ -15,6 +15,7 @@ pub struct Record {
     /// The level as written, when it is not one of the known ones.
     pub unknown_level: Option<String>,
     pub message: Option<String>,
+    pub fields: Box<[Field]>,
 }
 
 /// Returns `None` when the line is not a JSON object.
@@ -32,11 +33,20 @@ pub fn recognise(line: &str) -> Option<Record> {
         unknown_level: if level.is_none() { written_level() } else { None },
         message: find(&object, &MESSAGE_KEYS, read_message)
             .or_else(|| find(nested?, &MESSAGE_KEYS, read_message)),
+        fields: object.iter().map(to_field).collect(),
     })
 }
 
 fn find<T>(object: &Map<String, Value>, keys: &[&str], read: fn(&Value) -> Option<T>) -> Option<T> {
     keys.iter().filter_map(|key| object.get(*key)).find_map(read)
+}
+
+fn to_field((name, value): (&String, &Value)) -> Field {
+    let value = match value {
+        Value::String(text) => text.split('\n').map(strip_controls).collect::<Vec<_>>().join("\n"),
+        other => strip_controls(&other.to_string()),
+    };
+    Field { name: strip_controls(name), value }
 }
 
 fn read_time(value: &Value) -> Option<String> {

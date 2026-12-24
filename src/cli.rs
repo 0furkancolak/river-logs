@@ -5,6 +5,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use crate::entry::Level;
+use crate::filter::{FilterSpec, Scope, Syntax};
 
 #[cfg(test)]
 mod tests;
@@ -14,18 +15,25 @@ Follows several log files and commands at once.
 
 Usage: river-logs [OPTIONS] [FILE]...
 
+A FILE named - stands for the standard input: command | river-logs -
+
 Options:
   -c, --config <FILE>    TOML file that defines sources
   -f, --filter <TEXT>    Show only lines that contain TEXT (case is ignored)
+  -x, --exclude <TEXT>   Hide lines that contain TEXT
+  -r, --regex            Read both patterns as regular expressions
+      --fields           Search both patterns in every field of JSON lines too
   -l, --level <LEVEL>    Lowest level to show: trace, debug, info, warn, error, fatal
   -n, --lines <COUNT>    Existing lines to show from each file at start [default: 100]
       --max-lines <COUNT>  Lines kept in memory by the screen [default: 10000]
       --plain            Print lines instead of opening the screen
+      --gui              Open a window (needs a build with: --features gui)
   -h, --help             Show this help
   -V, --version          Show the version
 
-Keys:
-  q quit   Space pause or resume   / edit filter   Esc clear filter   l next level
+Keys of the screen:
+  q quit   Space pause or resume   / edit filter   Esc clear both patterns   l next level
+  x edit exclusion   r regular expressions   f search JSON fields
   Up Down PageUp PageDown Home End scroll   Left Right scroll sideways
 ";
 
@@ -44,14 +52,14 @@ pub enum Command {
 pub enum OutputMode {
     Automatic,
     Plain,
+    Window,
 }
 
 #[derive(Debug, PartialEq)]
 pub struct Options {
     pub files: Vec<PathBuf>,
     pub config: Option<PathBuf>,
-    pub filter: String,
-    pub min_level: Option<Level>,
+    pub filter: FilterSpec,
     pub initial_lines: usize,
     pub max_lines: usize,
     pub output: OutputMode,
@@ -62,8 +70,7 @@ impl Default for Options {
         Self {
             files: Vec::new(),
             config: None,
-            filter: String::new(),
-            min_level: None,
+            filter: FilterSpec::default(),
             initial_lines: DEFAULT_INITIAL_LINES,
             max_lines: DEFAULT_MAX_LINES,
             output: OutputMode::Automatic,
@@ -79,13 +86,17 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
             Some("-h" | "--help") => return Ok(Command::Help),
             Some("-V" | "--version") => return Ok(Command::Version),
             Some("--plain") => options.output = OutputMode::Plain,
+            Some("--gui") => options.output = OutputMode::Window,
             Some("-c" | "--config") => options.config = Some(reader.value()?.into()),
-            Some("-f" | "--filter") => options.filter = reader.text()?,
-            Some("-l" | "--level") => options.min_level = Some(reader.level()?),
+            Some("-f" | "--filter") => options.filter.include = reader.text()?,
+            Some("-x" | "--exclude") => options.filter.exclude = reader.text()?,
+            Some("-r" | "--regex") => options.filter.syntax = Syntax::Regex,
+            Some("--fields") => options.filter.scope = Scope::AllFields,
+            Some("-l" | "--level") => options.filter.min_level = Some(reader.level()?),
             Some("-n" | "--lines") => options.initial_lines = reader.count(0..=LINE_COUNT_LIMIT)?,
             Some("--max-lines") => options.max_lines = reader.count(1..=LINE_COUNT_LIMIT)?,
             Some("--") => options.files.extend(reader.args.by_ref().map(PathBuf::from)),
-            Some(unknown) if unknown.starts_with('-') => {
+            Some(unknown) if unknown.starts_with('-') && unknown != "-" => {
                 return Err(format!("unknown option {unknown:?}, see --help"));
             }
             _ => options.files.push(arg.into()),

@@ -22,6 +22,9 @@ use view::View;
 /// Upper limit for the delay before a key press is handled.
 const FRAME_TIME: Duration = Duration::from_millis(50);
 
+/// The library does not look for input at all when it may not wait.
+const INPUT_WAIT: Duration = Duration::from_millis(1);
+
 pub fn run(
     entries: &Receiver<LogEntry>,
     names: &[String],
@@ -87,7 +90,7 @@ enum Input {
 
 fn handle_input(view: &mut View) -> io::Result<Input> {
     let mut input = Input::Nothing;
-    while event::poll(Duration::ZERO)? {
+    while event::poll(INPUT_WAIT)? {
         input = Input::Handled;
         if let Event::Key(key) = event::read()?
             && key.kind != KeyEventKind::Release

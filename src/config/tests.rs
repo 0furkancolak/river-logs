@@ -54,3 +54,12 @@ fn rejects_repeated_too_many_and_missing_sources() {
     assert!(collect_sources(None, &many).unwrap_err().contains("at most"));
     assert!(collect_sources(None, &[]).unwrap_err().contains("no [[source]]"));
 }
+
+#[test]
+fn a_dash_stands_for_the_standard_input() {
+    let specs = collect_sources(None, &["-".into(), "./-".into()]).unwrap();
+    assert_eq!(names(&specs), ["stdin", "-"]);
+    assert_eq!(specs[0].kind, SourceKind::StandardInput);
+    assert_eq!(specs[1].kind, SourceKind::File("./-".into()));
+    assert!(collect_sources(None, &["-".into(), "-".into()]).unwrap_err().contains("twice"));
+}

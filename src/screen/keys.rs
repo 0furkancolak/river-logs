@@ -2,7 +2,8 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use super::view::View;
+use super::view::{PatternKind, View};
+use crate::filter::FilterSpec;
 
 #[cfg(test)]
 mod tests;
@@ -16,6 +17,7 @@ pub enum Outcome {
 }
 
 pub fn handle(key: KeyEvent, view: &mut View) -> Outcome {
+    view.clear_error();
     let is_control = key.modifiers.contains(KeyModifiers::CONTROL);
     if is_control {
         return if key.code == KeyCode::Char('c') { Outcome::Quit } else { Outcome::Continue };
@@ -44,9 +46,15 @@ fn edit_filter(key: KeyCode, view: &mut View) {
 fn browse(key: KeyCode, view: &mut View) {
     match key {
         KeyCode::Char(' ') => view.toggle_pause(),
-        KeyCode::Char('/') => view.start_editing(),
-        KeyCode::Esc => view.clear_filter_text(),
-        KeyCode::Char('l') => view.cycle_level(),
+        KeyCode::Char('/') => view.start_editing(PatternKind::Include),
+        KeyCode::Char('x') => view.start_editing(PatternKind::Exclude),
+        KeyCode::Esc => view.change_filter(|spec| {
+            spec.include.clear();
+            spec.exclude.clear();
+        }),
+        KeyCode::Char('l') => view.change_filter(FilterSpec::cycle_level),
+        KeyCode::Char('r') => view.change_filter(|spec| spec.syntax = spec.syntax.toggled()),
+        KeyCode::Char('f') => view.change_filter(|spec| spec.scope = spec.scope.toggled()),
         KeyCode::Up => view.scroll_up(1),
         KeyCode::Down => view.scroll_down(1),
         KeyCode::PageUp => view.scroll_up(view.page_height),

@@ -15,6 +15,9 @@ mod tests;
 
 const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 const MAX_SOURCES: usize = 64;
+/// Stands for the standard input in place of a file name.
+const STANDARD_INPUT_ARG: &str = "-";
+const STANDARD_INPUT_NAME: &str = "stdin";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,11 +41,17 @@ pub fn collect_sources(config: Option<&Path>, files: &[PathBuf]) -> Result<Vec<S
         None => Vec::new(),
     };
     let names = file_source_names(files, &specs);
-    specs.extend(
-        files.iter().zip(names).map(|(path, name)| SourceSpec { name, kind: SourceKind::File(path.clone()) }),
-    );
+    specs.extend(files.iter().zip(names).map(|(path, name)| SourceSpec { name, kind: kind_of(path) }));
     check(&specs)?;
     Ok(specs)
+}
+
+fn kind_of(path: &Path) -> SourceKind {
+    if is_standard_input(path) { SourceKind::StandardInput } else { SourceKind::File(path.into()) }
+}
+
+fn is_standard_input(path: &Path) -> bool {
+    path == Path::new(STANDARD_INPUT_ARG)
 }
 
 fn load(path: &Path) -> Result<Vec<SourceSpec>, String> {
@@ -101,6 +110,9 @@ fn file_source_names(files: &[PathBuf], configured: &[SourceSpec]) -> Vec<String
 }
 
 fn short_name(path: &Path) -> String {
+    if is_standard_input(path) {
+        return STANDARD_INPUT_NAME.into();
+    }
     strip_controls(&path.file_name().unwrap_or(path.as_os_str()).to_string_lossy())
 }
 

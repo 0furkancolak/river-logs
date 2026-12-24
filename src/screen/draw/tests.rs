@@ -2,7 +2,7 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
 use super::*;
-use crate::filter::Filter;
+use crate::filter::{Filter, FilterSpec};
 
 const WIDTH: u16 = 100;
 const HEIGHT: u16 = 4;
@@ -15,8 +15,12 @@ fn rows(view: &mut View) -> Vec<String> {
     cells.chunks(WIDTH.into()).map(|row| row_text(row).trim_end().to_string()).collect()
 }
 
+fn no_filter() -> Filter {
+    Filter::compile(FilterSpec::default()).unwrap()
+}
+
 fn sample_view() -> View {
-    let mut view = View::new(&["api".into(), "web-1".into()], Filter::new("", None), 100);
+    let mut view = View::new(&["api".into(), "web-1".into()], no_filter(), 100);
     view.push(LogEntry::from_line(0, br#"{"time":"10:00","level":"warn","msg":"slow"}"#));
     view.push(LogEntry::from_line(1, b"\x1b[31mplain ERROR\x1b[0m"));
     view.push(LogEntry::notice(1, "command ended"));
@@ -37,11 +41,11 @@ fn status_shows_pause_filter_and_draft() {
     let mut view = sample_view();
     view.toggle_pause();
     view.push(LogEntry::from_line(0, b"TRACE z"));
-    view.start_editing();
+    view.start_editing(PatternKind::Include);
     view.type_character('z');
     assert!(rows(&mut view)[3].starts_with("filter: z▏"));
     view.accept_draft();
-    view.cycle_level();
+    view.change_filter(FilterSpec::cycle_level);
     assert!(rows(&mut view)[3].starts_with("PAUSED +1 new │ level: TRACE │ filter: z │"));
 }
 
@@ -58,7 +62,7 @@ fn survives_a_tiny_terminal() {
 
 #[test]
 fn sideways_scrolling_ends_at_the_widest_visible_line() {
-    let mut view = View::new(&["a".into()], Filter::new("", None), 100);
+    let mut view = View::new(&["a".into()], no_filter(), 100);
     let long_line = format!("{}END", "x".repeat(WIDTH.into()));
     view.push(LogEntry::from_line(0, long_line.as_bytes()));
     rows(&mut view);
@@ -74,7 +78,7 @@ fn sideways_scrolling_ends_at_the_widest_visible_line() {
 
 #[test]
 fn explains_an_empty_page_after_paused_lines_were_dropped() {
-    let mut view = View::new(&["a".into()], Filter::new("", None), 3);
+    let mut view = View::new(&["a".into()], no_filter(), 3);
     view.push(LogEntry::from_line(0, b"old"));
     view.toggle_pause();
     assert_eq!(rows(&mut view)[0], "a │ old");
@@ -86,7 +90,7 @@ fn explains_an_empty_page_after_paused_lines_were_dropped() {
 
 #[test]
 fn the_explanation_of_an_empty_page_fits_a_narrow_terminal() {
-    let mut view = View::new(&["a".into()], Filter::new("", None), 1);
+    let mut view = View::new(&["a".into()], no_filter(), 1);
     view.push(LogEntry::from_line(0, b"old"));
     view.toggle_pause();
     view.push(LogEntry::from_line(0, b"new"));
@@ -96,4 +100,17 @@ fn the_explanation_of_an_empty_page_fits_a_narrow_terminal() {
     for part in ["dropped from memory", "Home: oldest kept lines", "End: newest lines"] {
         assert!(screen.contains(part), "{part:?} is missing in\n{screen}");
     }
+}
+
+#[test]
+fn status_shows_the_other_filter_settings_and_errors() {
+    let mut view = sample_view();
+    view.change_filter(|spec| {
+        spec.exclude = "a|b".into();
+        spec.syntax = Syntax::Regex;
+        spec.scope = Scope::AllFields;
+    });
+    assert!(rows(&mut view)[3].starts_with("LIVE │ level: all │ exclude: a|b │ regex │ all fields │"));
+    view.change_filter(|spec| spec.include = "[".into());
+    assert!(rows(&mut view)[3].starts_with("bad regular expression \"[\": unclosed"));
 }

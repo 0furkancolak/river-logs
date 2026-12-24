@@ -10,6 +10,8 @@ pub enum Level {
 
 /// How far into a plain line a level name is searched, so that prose is not mistaken for one.
 const WORDS_SEARCHED: usize = 16;
+/// Names that announce a level, as in `level=warn` or `"level": "warn"`.
+const LEVEL_KEYS: [&str; 3] = ["level", "lvl", "severity"];
 
 impl Level {
     pub const ALL: [Self; 6] = [Self::Trace, Self::Debug, Self::Info, Self::Warn, Self::Error, Self::Fatal];
@@ -51,12 +53,35 @@ impl Level {
         }
     }
 
-    /// Finds an upper case level name near the start of a plain line.
+    /// Finds the level of a plain line: one that is announced by its key wins over a mere word.
     pub fn find_in_text(text: &str) -> Option<Self> {
+        Self::find_after_key(text).or_else(|| Self::find_upper_case_word(text))
+    }
+
+    fn find_after_key(text: &str) -> Option<Self> {
+        let lowercase = text.to_ascii_lowercase();
+        LEVEL_KEYS.iter().find_map(|key| {
+            let mut positions = lowercase.match_indices(key);
+            positions.find_map(|(start, _)| {
+                let is_whole_word = !lowercase[..start].ends_with(|before: char| before.is_alphanumeric());
+                let value = value_after_key(&lowercase[start + key.len()..])?;
+                if is_whole_word { Self::from_name(value) } else { None }
+            })
+        })
+    }
+
+    fn find_upper_case_word(text: &str) -> Option<Self> {
         text.split(|character: char| !character.is_alphanumeric())
             .filter(|word| !word.is_empty())
             .take(WORDS_SEARCHED)
             .filter(|word| word.chars().all(|character| character.is_ascii_uppercase()))
             .find_map(Self::from_name)
     }
+}
+
+/// Reads the word after `=` or `:`, with or without quotes.
+fn value_after_key(rest: &str) -> Option<&str> {
+    let rest = rest.trim_start_matches(['"', '\'']).trim_start();
+    let value = rest.strip_prefix(['=', ':'])?.trim_start_matches([' ', '"', '\'']);
+    value.split(|character: char| !character.is_alphanumeric()).next()
 }

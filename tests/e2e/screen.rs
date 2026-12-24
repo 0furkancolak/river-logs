@@ -3,6 +3,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -11,7 +12,7 @@ use crate::support::{
     StopOnDrop, TempDir, append, program, stop, wait_for_exit, wait_until, wait_until_process_is_gone,
 };
 use rustix::io::{FdFlags, fcntl_setfd};
-use rustix::process::{Pid, Signal, kill_process};
+use rustix::process::{Pid, Signal, ioctl_tiocsctty, kill_process, setsid};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{LocalModes, Winsize, tcgetattr, tcsetwinsize};
 
@@ -33,6 +34,10 @@ impl ScreenViewer {
         let (controller, terminal) = open_terminal();
         let end = || Stdio::from(terminal.try_clone().unwrap());
         let child = program().args(args).stdin(end()).stdout(end()).stderr(end()).spawn().unwrap();
+        Self::attach(child, controller, terminal)
+    }
+
+    fn attach(child: Child, controller: File, terminal: File) -> Self {
         let output = Arc::new(Mutex::new(Vec::new()));
         collect(controller.try_clone().unwrap(), output.clone());
         Self { child, controller, terminal, output }
@@ -148,6 +153,31 @@ fn a_signal_restores_the_terminal_and_ends_commands() {
     assert!(wait_for_exit(&mut viewer.child).success());
     viewer.assert_terminal_is_restored();
     wait_until_process_is_gone(&std::fs::read_to_string(dir.path("pid")).unwrap());
+}
+
+/// Makes the terminal on the standard output the controlling one, as a shell does.
+fn take_terminal() -> std::io::Result<()> {
+    setsid()?;
+    ioctl_tiocsctty(rustix::stdio::stdout())?;
+    Ok(())
+}
+
+#[test]
+fn keys_work_while_the_standard_input_is_a_source() {
+    let (controller, terminal) = open_terminal();
+    let end = || Stdio::from(terminal.try_clone().unwrap());
+    let mut command = program();
+    command.arg("-").stdin(Stdio::piped()).stdout(end()).stderr(end());
+    // SAFETY: both calls are async-signal-safe and touch no memory of the parent.
+    unsafe { command.pre_exec(take_terminal) };
+    let mut child = command.spawn().unwrap();
+    child.stdin.take().unwrap().write_all(b"piped-line\n").unwrap();
+    let mut viewer = ScreenViewer::attach(child, controller, terminal);
+    viewer.wait_for("stdin │ piped-line");
+    viewer.wait_for("-- the input ended");
+    viewer.press("q");
+    assert!(wait_for_exit(&mut viewer.child).success());
+    viewer.assert_terminal_is_restored();
 }
 
 /// Closes the terminal while the program runs, as a closed window or a lost connection does.

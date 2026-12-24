@@ -8,6 +8,7 @@ mod plain;
 mod sanitize;
 mod screen;
 mod sources;
+mod store;
 mod worker;
 
 use std::io::Write;

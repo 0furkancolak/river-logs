@@ -6,8 +6,9 @@ use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::view::View;
+use super::view::{PatternKind, View};
 use crate::entry::{Body, Level, LogEntry, SourceId};
+use crate::filter::{Scope, Syntax};
 
 #[cfg(test)]
 mod tests;
@@ -16,7 +17,7 @@ const SOURCE_COLORS: [Color; 6] =
     [Color::Cyan, Color::Green, Color::Magenta, Color::Blue, Color::Yellow, Color::LightCyan];
 const DROPPED_LINES_HINT: [&str; 2] =
     ["Older lines were dropped from memory.", "Home: oldest kept lines  End: newest lines"];
-const KEY_HINTS: &str = "q quit  space pause  / filter  l level  arrows scroll";
+const KEY_HINTS: &str = "q quit  space pause  / filter  x exclude  r regex  f fields  l level  arrows scroll";
 
 pub fn draw(frame: &mut Frame, view: &mut View) {
     let [log_area, status_area] =
@@ -29,7 +30,7 @@ pub fn draw(frame: &mut Frame, view: &mut View) {
 
 /// Returns how many columns of the widest line do not fit.
 fn draw_log(frame: &mut Frame, area: Rect, view: &View) -> u16 {
-    let page = view.page();
+    let page: Vec<&LogEntry> = view.page().collect();
     if page.is_empty() && view.is_paused() && view.has_dropped_lines() {
         frame.render_widget(Paragraph::new(DROPPED_LINES_HINT.map(Line::from).to_vec()).yellow(), area);
         return 0;
@@ -72,20 +73,29 @@ fn level_span(level: Level) -> Span<'static> {
 }
 
 fn draw_status(frame: &mut Frame, area: Rect, view: &View) {
-    let line = match view.draft() {
-        Some(draft) => Line::from(format!("filter: {draft}▏  (Enter apply, Esc cancel)")),
-        None => status_line(view),
+    let paragraph = match (view.error(), view.draft()) {
+        (Some(reason), _) => Paragraph::new(reason).red(),
+        (None, Some(draft)) => {
+            let name = match draft.target {
+                PatternKind::Include => "filter",
+                PatternKind::Exclude => "exclude",
+            };
+            Paragraph::new(format!("{name}: {}▏  (Enter apply, Esc cancel)", draft.text))
+        }
+        (None, None) => Paragraph::new(status_text(view)),
     };
-    frame.render_widget(Paragraph::new(line).reversed(), area);
+    frame.render_widget(paragraph.reversed(), area);
 }
 
-fn status_line(view: &View) -> Line<'static> {
+fn status_text(view: &View) -> String {
+    let spec = view.spec();
     let state = if view.is_paused() { format!("PAUSED +{} new", view.new_lines()) } else { "LIVE".into() };
-    let level = view.filter().min_level.map_or("all", Level::label);
-    let mut parts = vec![state, format!("level: {level}")];
-    if !view.filter().text().is_empty() {
-        parts.push(format!("filter: {}", view.filter().text()));
-    }
+    let mut parts = vec![state, format!("level: {}", spec.min_level.map_or("all", Level::label))];
+    let patterns = [("filter", &spec.include), ("exclude", &spec.exclude)];
+    let used_patterns = patterns.iter().filter(|(_, text)| !text.is_empty());
+    parts.extend(used_patterns.map(|(name, text)| format!("{name}: {text}")));
+    parts.extend((spec.syntax == Syntax::Regex).then(|| "regex".into()));
+    parts.extend((spec.scope == Scope::AllFields).then(|| "all fields".into()));
     parts.push(KEY_HINTS.into());
-    Line::from(parts.join(" │ "))
+    parts.join(" │ ")
 }

@@ -6,14 +6,20 @@ fn parse_words(words: &[&str]) -> Result<Command, String> {
 
 #[test]
 fn reads_every_option() {
-    let words = "-c a.toml -f Time -l warn -n 5 --max-lines 50 --plain x.log -- -odd.log"
+    let words = "-c a.toml -f Time -x b -r --fields -l warn -n 5 --max-lines 50 --plain x.log - -- -odd.log"
         .split(' ')
         .collect::<Vec<_>>();
     let expected = Options {
-        files: vec!["x.log".into(), "-odd.log".into()],
+        files: vec!["x.log".into(), "-".into(), "-odd.log".into()],
         config: Some("a.toml".into()),
-        filter: "Time".into(),
-        min_level: Some(Level::Warn),
+        filter: FilterSpec {
+            include: "Time".into(),
+            exclude: "b".into(),
+            syntax: Syntax::Regex,
+            scope: Scope::AllFields,
+            min_level: Some(Level::Warn),
+            ..FilterSpec::default()
+        },
         initial_lines: 5,
         max_lines: 50,
         output: OutputMode::Plain,

@@ -19,6 +19,15 @@ pub struct LogEntry {
     pub source: SourceId,
     pub level: Option<Level>,
     pub body: Body,
+    /// Every top-level field, when the line is a JSON object.
+    pub fields: Box<[Field]>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Field {
+    pub name: String,
+    /// Text as it is, other values as JSON. Line breaks are kept.
+    pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -34,22 +43,25 @@ pub enum Body {
 impl LogEntry {
     pub fn from_line(source: SourceId, raw: &[u8]) -> Self {
         let line = String::from_utf8_lossy(raw);
-        match json::recognise(&line) {
-            Some(json::Record { time, level, unknown_level, message: Some(message) }) => {
-                Self { source, level, body: Body::Json { time, unknown_level, message } }
-            }
-            Some(json::Record { level, message: None, .. }) => {
-                Self { source, level, body: Body::Text(strip_controls(&line)) }
-            }
-            None => {
-                let text = strip_controls(&line);
-                Self { source, level: Level::find_in_text(&text), body: Body::Text(text) }
-            }
-        }
+        let Some(record) = json::recognise(&line) else {
+            let text = strip_controls(&line);
+            return Self {
+                source,
+                level: Level::find_in_text(&text),
+                body: Body::Text(text),
+                fields: Box::default(),
+            };
+        };
+        let body = match record.message {
+            Some(message) => Body::Json { time: record.time, unknown_level: record.unknown_level, message },
+            None => Body::Text(strip_controls(&line)),
+        };
+        Self { source, level: record.level, body, fields: record.fields }
     }
 
     pub fn notice(source: SourceId, text: &str) -> Self {
-        Self { source, level: None, body: Body::Notice(strip_controls(text)) }
+        let body = Body::Notice(strip_controls(text));
+        Self { source, level: None, body, fields: Box::default() }
     }
 
     pub fn is_notice(&self) -> bool {
