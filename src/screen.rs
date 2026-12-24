@@ -24,12 +24,12 @@ const FRAME_TIME: Duration = Duration::from_millis(50);
 
 pub fn run(
     entries: &Receiver<LogEntry>,
-    names: Vec<String>,
+    names: &[String],
     filter: Filter,
     max_lines: usize,
     stop: &StopFlag,
 ) -> io::Result<()> {
-    let mut view = View::new(&names, filter, max_lines);
+    let mut view = View::new(names, filter, max_lines);
     let mut terminal = ratatui::try_init()?;
     let result = show(&mut terminal, &mut view, entries, stop);
     let restored = ratatui::try_restore();

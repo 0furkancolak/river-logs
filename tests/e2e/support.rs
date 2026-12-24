@@ -104,6 +104,15 @@ fn read_in_background(pipe: impl Read + Send + 'static) -> Receiver<String> {
     receiver
 }
 
+/// Stops the program at the end of the test, also when the test fails.
+pub struct StopOnDrop(pub Child);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        stop(&mut self.0);
+    }
+}
+
 /// Asks the program to end, because only then does it end its own commands. Kills it if it hangs.
 pub fn stop(child: &mut Child) {
     if let Ok(None) = child.try_wait() {

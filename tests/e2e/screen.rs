@@ -7,7 +7,10 @@ use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use crate::support::{TempDir, append, program, stop, wait_for_exit, wait_until, wait_until_process_is_gone};
+use crate::support::{
+    StopOnDrop, TempDir, append, program, stop, wait_for_exit, wait_until, wait_until_process_is_gone,
+};
+use rustix::io::{FdFlags, fcntl_setfd};
 use rustix::process::{Pid, Signal, kill_process};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{LocalModes, Winsize, tcgetattr, tcsetwinsize};
@@ -67,6 +70,8 @@ impl Drop for ScreenViewer {
 
 fn open_terminal() -> (File, File) {
     let controller: OwnedFd = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+    // The program must not inherit this end, or the terminal could never be closed under it.
+    fcntl_setfd(&controller, FdFlags::CLOEXEC).unwrap();
     grantpt(&controller).unwrap();
     unlockpt(&controller).unwrap();
     let name = ptsname(&controller, Vec::new()).unwrap().into_string().unwrap();
@@ -143,4 +148,42 @@ fn a_signal_restores_the_terminal_and_ends_commands() {
     assert!(wait_for_exit(&mut viewer.child).success());
     viewer.assert_terminal_is_restored();
     wait_until_process_is_gone(&std::fs::read_to_string(dir.path("pid")).unwrap());
+}
+
+/// Closes the terminal while the program runs, as a closed window or a lost connection does.
+fn close_terminal_under_the_program(after_closing: impl Fn(&Child)) {
+    let dir = TempDir::new();
+    let script = format!("echo $$ > {}; echo started; exec sleep 300", dir.path("pid").display());
+    let config =
+        dir.write("s.toml", &format!("[[source]]\nname = 'job'\ncommand = ['sh', '-c', '{script}']\n"));
+    let (mut controller, terminal) = open_terminal();
+    let end = || Stdio::from(terminal.try_clone().unwrap());
+    let child = program().arg("-c").arg(config).stdin(end()).stdout(end()).stderr(end()).spawn().unwrap();
+    let mut viewer = StopOnDrop(child);
+    drop(terminal);
+
+    let mut output = Vec::new();
+    while !paint(&String::from_utf8_lossy(&output)).contains("started") {
+        let mut buffer = [0; 4096];
+        let count = controller.read(&mut buffer).unwrap();
+        output.extend_from_slice(&buffer[..count]);
+    }
+    drop(controller);
+    after_closing(&viewer.0);
+
+    wait_until("the program ends", || viewer.0.try_wait().unwrap().is_some());
+    wait_until_process_is_gone(&std::fs::read_to_string(dir.path("pid")).unwrap());
+}
+
+#[test]
+fn a_closed_terminal_ends_the_program_and_its_commands() {
+    close_terminal_under_the_program(|_| {});
+}
+
+#[test]
+fn a_signal_after_the_terminal_closed_ends_the_program_too() {
+    close_terminal_under_the_program(|child| {
+        // The program may already have noticed the closed terminal.
+        let _ = kill_process(Pid::from_child(child), Signal::HUP);
+    });
 }

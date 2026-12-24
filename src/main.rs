@@ -8,7 +8,9 @@ mod plain;
 mod sanitize;
 mod screen;
 mod sources;
+mod worker;
 
+use std::io::Write;
 use std::process::ExitCode;
 
 use cli::Command;
@@ -19,7 +21,8 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("river-logs: {message}");
+            // Unlike eprintln, this does not panic when the terminal is gone.
+            let _ = writeln!(std::io::stderr(), "river-logs: {message}");
             ExitCode::from(FAILURE)
         }
     }
