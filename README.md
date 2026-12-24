@@ -31,8 +31,10 @@ command = ["ssh", "-o", "BatchMode=yes", "host", "journalctl", "-f", "-n", "50"]
 
 [[source]]
 name = "db"
-command = ["sh", "-c", "docker logs -f db | grep -v healthcheck"]
+command = ["sh", "-c", "docker logs -f db | grep --line-buffered -v healthcheck"]
 ```
+
+`grep` boruya yazarken çıktısını biriktirir; `--line-buffered` her satırı hemen göndermesini sağlar.
 
 ```sh
 river-logs --config kaynaklar.toml
@@ -54,6 +56,8 @@ satırları stdout'a gider.
 
 ### Seçenekler
 
+Uzun seçeneklerin değerini boşlukla ya da `=` ile verebilirsiniz (`--level warn`, `--level=warn`).
+
 | Seçenek | Anlamı |
 | --- | --- |
 | `-c`, `--config DOSYA` | Kaynakları tanımlayan TOML dosyası |
@@ -67,12 +71,12 @@ satırları stdout'a gider.
 
 | Tuş | İşlevi |
 | --- | --- |
-| `Boşluk` | Duraklatır, yeniden basınca en yeni satıra döner |
+| `Boşluk` | Duraklatır, yeniden basınca en yeni satıra döner. `+N new`, bu sırada gelen ve filtreye uyan satırların sayısıdır |
 | `/` | Metin filtresini düzenler. `Enter` uygular, `Esc` vazgeçer |
 | `Esc` | Metin filtresini temizler |
 | `l` | Sonraki en düşük seviyeye geçer, sondan sonra hepsini gösterir |
 | `↑` `↓` `PageUp` `PageDown` `Home` `End` | Kaydırır. Yukarı kaydırmak duraklatır, en alta inmek devam ettirir |
-| `←` `→` | Uzun satırları yana kaydırır |
+| `←` `→` | Yana kaydırır, görünen en uzun satırın sonunda durur |
 | `q`, `Ctrl-C` | Çıkar |
 
 ## Nasıl çalışır
@@ -117,7 +121,7 @@ cargo test --locked
 - Dosya iki okuma arasında kısaltılıp eski boyunu aşarsa kısaltma fark edilmez. 200 ms içinde art arda iki
   rotasyon olursa aradaki dosya atlanabilir.
 - Yalnızca normal dosyalar izlenir; stdin ve adlandırılmış borular desteklenmez.
-- Duraklatılmışken de yeni satırlar toplanır. Bellek sınırı aşılınca ekrandaki en eski satırlar düşer;
+- Duraklatılmışken de yeni satırlar toplanır. Bellek sınırı aşılınca ekrandaki en eski satırlar düşer, hepsi düşünce ekranda bir açıklama görünür;
   çok yoğun loglarda `--max-lines` değerini artırabilirsiniz.
 - Komutlar terminale erişemez, bu yüzden `ssh` parola soramaz. Anahtarla giriş gerekir.
 - `ssh` koptuğunda uzaktaki komutun kapanması karşı tarafa bağlıdır. Yeniden bağlanan komut eski satırları
