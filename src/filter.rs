@@ -7,13 +7,13 @@ mod tests;
 
 pub struct Filter {
     text: String,
-    lowercase_text: String,
+    folded_text: String,
     pub min_level: Option<Level>,
 }
 
 impl Filter {
     pub fn new(text: &str, min_level: Option<Level>) -> Self {
-        Self { text: text.into(), lowercase_text: text.to_lowercase(), min_level }
+        Self { text: text.into(), folded_text: fold_case(text), min_level }
     }
 
     pub fn text(&self) -> &str {
@@ -35,7 +35,7 @@ impl Filter {
     }
 
     fn accepts_text(&self, entry: &LogEntry) -> bool {
-        self.text.is_empty() || entry.to_string().to_lowercase().contains(&self.lowercase_text)
+        self.text.is_empty() || fold_case(&entry.to_string()).contains(&self.folded_text)
     }
 
     /// Steps from "all" through each level and back to "all".
@@ -45,4 +45,11 @@ impl Filter {
             Some(current) => Level::ALL.into_iter().find(|level| *level > current),
         };
     }
+}
+
+/// Makes texts comparable without case. The four Turkish forms of the letter i count as one,
+/// because the general rules never match `ı` with `I` or `i` with `İ`.
+fn fold_case(text: &str) -> String {
+    let unify_i = |character| if matches!(character, 'I' | 'ı' | 'İ') { 'i' } else { character };
+    text.chars().map(unify_i).collect::<String>().to_lowercase()
 }

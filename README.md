@@ -57,7 +57,7 @@ satırları stdout'a gider.
 | Seçenek | Anlamı |
 | --- | --- |
 | `-c`, `--config DOSYA` | Kaynakları tanımlayan TOML dosyası |
-| `-f`, `--filter METİN` | Yalnızca metni içeren satırlar, büyük küçük harf ayrımı yoktur |
+| `-f`, `--filter METİN` | Yalnızca metni içeren satırlar, büyük küçük harf ayrımı yoktur (`i`, `ı`, `I`, `İ` eş sayılır) |
 | `-l`, `--level SEVİYE` | En düşük seviye: `trace`, `debug`, `info`, `warn`, `error`, `fatal` |
 | `-n`, `--lines SAYI` | Başlangıçta her dosyanın sonundan gösterilecek satır sayısı, varsayılan 100 |
 | `--max-lines SAYI` | Ekranın bellekte tuttuğu satır sayısı, varsayılan 10000, en çok 100000 |
@@ -79,18 +79,20 @@ satırları stdout'a gider.
 
 - **Kaynaklar:** Her kaynağın kendi iş parçacığı vardır. Hepsi 1024 satırlık tek bir kanala yazar.
   Kanal dolarsa kaynaklar bekler, bellek büyümez.
-- **Dosyalar:** Dosya 200 ms'de bir okunur. Yoldaki dosyanın kimliği (inode) değiştiyse eski dosya
-  sonuna kadar okunur, sonra yenisine geçilir. Yeni dosya boşken eskisi izlenmeye devam eder, çünkü
-  yazan program henüz eskisine yazıyor olabilir. Dosya okunan yerden kısaysa baştan okunur.
+- **Dosyalar:** Dosya 200 ms'de bir okunur. Yoldaki dosyanın kimliği (inode) değiştiyse yenisine geçilir,
+  eskisi 5 saniye daha okunur. Yeni dosya boşken yalnızca eskisi izlenir, çünkü yazan program henüz
+  eskisine yazıyor olabilir. Dosya okunan yerden kısaysa baştan okunur.
 - **Komutlar:** Her komut kendi oturumunda başlar. Çıkışta tüm süreç grubuna SIGTERM, 1 saniye sonra
   gerekirse SIGKILL gönderilir. 30 saniyeden uzun çalışan komutun bekleme süresi 1 saniyeye döner.
 - **JSON:** Zaman için `time`, `timestamp`, `@timestamp`, `ts`; seviye için `level`, `severity`, `lvl`,
   `levelname`; mesaj için `message`, `msg`, `fields.message` alanlarına bakılır. Sayısal zaman UTC'ye
-  çevrilir. pino ve bunyan'ın sayısal seviyeleri tanınır.
+  çevrilir. pino ve bunyan'ın sayısal seviyeleri tanınır. `critical`, `alert`, `emergency` gibi ağır
+  seviyeler `FATAL` sayılır. Tanınmayan seviye yazıldığı gibi gösterilir.
 - **Seviye filtresi:** Düz satırlarda ilk 16 kelimede büyük harfle yazılmış seviye adı aranır. Filtre
   açıkken seviyesi bilinmeyen satırlar gizlenir. Bildirimler her zaman görünür.
 - **Temizlik:** Terminal kontrol dizileri silinir, JSON içinde `\u001b` diye gizlenenler de buna dahildir.
-  Sekme dört boşluk olur.
+  Sekme dört boşluk olur. Kapanmamış bir dizinin metni görünür kalır.
+- **Kapanış:** Terminal kapanırsa ya da SIGTERM, SIGINT, SIGHUP gelirse program komutlarıyla birlikte kapanır.
 
 Kontroller:
 
@@ -110,6 +112,7 @@ cargo test --locked
 - Çok satırlı kayıtlar (örneğin hata izi) ayrı satırlar sayılır. Seviye filtresi açıkken devam satırları
   gizlenir. `level=warn` gibi küçük harfli düz metin seviyeleri tanınmaz.
 - 16 KiB'den uzun satırlar kesilir ve `…` ile işaretlenir. Kesilen JSON düz metin olarak görünür.
+- Rotasyondan 5 saniye sonra eski dosyaya yazılanlar gösterilmez.
 - Satır sonu gelmemiş son parça, satır tamamlanınca gösterilir.
 - Dosya iki okuma arasında kısaltılıp eski boyunu aşarsa kısaltma fark edilmez. 200 ms içinde art arda iki
   rotasyon olursa aradaki dosya atlanabilir.

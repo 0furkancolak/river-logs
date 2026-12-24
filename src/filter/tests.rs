@@ -13,6 +13,19 @@ fn text_is_matched_without_case() {
 }
 
 #[test]
+fn turkish_forms_of_i_match_each_other() {
+    for (text, line) in [
+        ("istanbul", "İSTANBUL"),
+        ("ısparta", "ISPARTA"),
+        ("ISPARTA", "ısparta"),
+        ("İzmir", "izmir"),
+        ("ŞİŞLİ", "şişli"),
+    ] {
+        assert!(accepts(&Filter::new(text, None), line), "{text} in {line}");
+    }
+}
+
+#[test]
 fn level_hides_lower_and_unknown_levels() {
     let filter = Filter::new("", Some(Level::Warn));
     assert!(accepts(&filter, "WARN a"));

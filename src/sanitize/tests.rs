@@ -18,7 +18,18 @@ fn removes_escape_sequences() {
         ("\u{9b}31mred\u{9d}0;title\u{9c}!", "red!"),
         ("cut\u{1b}", "cut"),
         ("cut\u{1b}[12", "cut"),
-        ("cut\u{1b}]0;never closed", "cut"),
+    ];
+    for (raw, clean) in cases {
+        assert_eq!(strip_controls(raw), clean, "input {raw:?}");
+    }
+}
+
+#[test]
+fn text_after_an_unterminated_string_stays_visible() {
+    let cases = [
+        ("\u{1b}]0;unterminated ERROR hidden text", "0;unterminated ERROR hidden text"),
+        ("a\u{9d}b\u{9d}c", "abc"),
+        ("\u{1b}Pq\u{1b}[2J\u{7}x", "qx"),
     ];
     for (raw, clean) in cases {
         assert_eq!(strip_controls(raw), clean, "input {raw:?}");
@@ -28,7 +39,7 @@ fn removes_escape_sequences() {
 #[test]
 fn a_broken_sequence_does_not_swallow_the_next_one() {
     assert_eq!(strip_controls("\u{1b}\u{1b}[31mx\u{1b}[3\u{1b}[0my"), "xy");
-    assert_eq!(strip_controls("\u{1b}]0;t\u{1b}[31mred"), "red");
+    assert_eq!(strip_controls("\u{1b}]0;t\u{1b}[31mred"), "0;tred");
 }
 
 #[test]

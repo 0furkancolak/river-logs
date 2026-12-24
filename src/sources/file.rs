@@ -1,59 +1,41 @@
 //! Follows a file by its path, through rotation and truncation.
 
-use std::fs::{self, File, Metadata};
-use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
-use std::os::unix::fs::{FileExt, MetadataExt};
+use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::lines::LineSplitter;
 use super::{Sink, Stopped};
 
+mod open_log;
 #[cfg(test)]
 mod tests;
 
+use open_log::{Interruption, OpenLog, Start};
+
 const POLL_INTERVAL: Duration = Duration::from_millis(200);
-const READ_BUFFER_BYTES: usize = 64 * 1024;
+/// How long a rotated file is still read after its replacement got content: 5 seconds.
+const POLLS_AFTER_ROTATION: u32 = 25;
 
 pub fn follow(path: PathBuf, initial_lines: usize, sink: &Sink) {
     let mut follower = Follower::new(path, initial_lines, sink);
     while follower.poll().is_ok() && sink.sleep(POLL_INTERVAL).is_ok() {}
 }
 
-/// Where reading starts in a newly opened file.
-#[derive(Clone, Copy)]
-enum Start {
-    LastLines(usize),
-    Beginning,
-}
-
 struct Follower<'a> {
     path: PathBuf,
     sink: &'a Sink,
     start: Start,
-    current: Option<File>,
-    position: u64,
-    splitter: LineSplitter,
+    current: Option<OpenLog>,
+    /// The file that was rotated away. Its writer may still have it open.
+    rotated: Option<RotatedLog>,
     /// The last reported problem, so that each one is reported once.
     problem: Option<String>,
 }
 
-/// Why reading was interrupted.
-enum Interruption {
-    Stopped,
-    Failed(io::Error),
-}
-
-impl From<Stopped> for Interruption {
-    fn from(_: Stopped) -> Self {
-        Self::Stopped
-    }
-}
-
-impl From<io::Error> for Interruption {
-    fn from(error: io::Error) -> Self {
-        Self::Failed(error)
-    }
+struct RotatedLog {
+    log: OpenLog,
+    polls_left: u32,
 }
 
 impl<'a> Follower<'a> {
@@ -63,14 +45,14 @@ impl<'a> Follower<'a> {
             sink,
             start: Start::LastLines(initial_lines),
             current: None,
-            position: 0,
-            splitter: LineSplitter::default(),
+            rotated: None,
             problem: None,
         }
     }
 
     fn poll(&mut self) -> Result<(), Stopped> {
-        match self.read_news() {
+        self.read_rotated()?;
+        match self.read_current() {
             Ok(()) => {
                 self.problem = None;
                 Ok(())
@@ -86,60 +68,19 @@ impl<'a> Follower<'a> {
         }
     }
 
-    fn read_news(&mut self) -> Result<(), Interruption> {
-        if self.current.is_none() {
-            self.open()?;
-        }
-        self.read_to_end()?;
-        if self.was_replaced()? {
-            self.switch_to_replacement()?;
-        }
-        Ok(())
-    }
-
-    fn open(&mut self) -> io::Result<()> {
-        // Opening a pipe would block, so the type is checked first.
-        if !fs::metadata(&self.path)?.is_file() {
-            return Err(io::Error::new(ErrorKind::InvalidInput, "not a regular file"));
-        }
-        let mut file = File::open(&self.path)?;
-        self.position = match self.start {
-            Start::LastLines(count) => last_lines_offset(&file, count)?,
-            Start::Beginning => 0,
-        };
-        file.seek(SeekFrom::Start(self.position))?;
-        self.start = Start::Beginning;
-        self.current = Some(file);
-        Ok(())
-    }
-
-    fn read_to_end(&mut self) -> Result<(), Interruption> {
-        self.rewind_if_truncated()?;
-        let mut buffer = vec![0; READ_BUFFER_BYTES];
-        while let Some(file) = &mut self.current {
-            let count = match file.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(count) => count,
-                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error.into()),
-            };
-            self.position += count as u64;
-            for line in self.splitter.push(&buffer[..count]) {
-                self.sink.line(&line)?;
+    fn read_current(&mut self) -> Result<(), Interruption> {
+        if let Some(log) = &mut self.current {
+            log.read_to_end(self.sink)?;
+            if !self.was_replaced()? {
+                return Ok(());
             }
+            self.set_current_aside()?;
         }
-        Ok(())
-    }
-
-    fn rewind_if_truncated(&mut self) -> Result<(), Interruption> {
-        if let Some(file) = &mut self.current
-            && file.metadata()?.len() < self.position
-        {
-            file.seek(SeekFrom::Start(0))?;
-            self.position = 0;
-            self.deliver_unfinished_line()?;
-        }
-        Ok(())
+        let mut log = OpenLog::open(&self.path, self.start)?;
+        self.start = Start::Beginning;
+        let result = log.read_to_end(self.sink);
+        self.current = Some(log);
+        result
     }
 
     /// An empty replacement does not count yet: until the writer reopens its log, it still
@@ -149,20 +90,34 @@ impl<'a> Follower<'a> {
             return Ok(false);
         };
         let at_path = fs::metadata(&self.path)?;
-        Ok(!is_same_file(&current.metadata()?, &at_path) && at_path.len() > 0)
+        Ok(at_path.len() > 0 && !current.is_at(&at_path)?)
     }
 
-    fn switch_to_replacement(&mut self) -> Result<(), Interruption> {
-        // The writer may have added lines between the last read and the switch.
-        self.read_to_end()?;
-        self.deliver_unfinished_line()?;
-        self.current = None;
-        self.open()?;
-        self.read_to_end()
+    fn set_current_aside(&mut self) -> Result<(), Interruption> {
+        self.close_rotated()?;
+        if let Some(mut log) = self.current.take() {
+            // The writer may have added lines between the last read and the check.
+            log.read_to_end(self.sink)?;
+            self.rotated = Some(RotatedLog { log, polls_left: POLLS_AFTER_ROTATION });
+        }
+        Ok(())
     }
 
-    fn deliver_unfinished_line(&mut self) -> Result<(), Stopped> {
-        self.splitter.finish().map_or(Ok(()), |line| self.sink.line(&line))
+    fn read_rotated(&mut self) -> Result<(), Stopped> {
+        let Some(rotated) = &mut self.rotated else {
+            return Ok(());
+        };
+        rotated.polls_left -= 1;
+        match rotated.log.read_to_end(self.sink) {
+            Err(Interruption::Stopped) => Err(Stopped),
+            Ok(()) if rotated.polls_left > 0 => Ok(()),
+            // A file that is on its way out is not worth a notice when reading it fails.
+            Ok(()) | Err(Interruption::Failed(_)) => self.close_rotated(),
+        }
+    }
+
+    fn close_rotated(&mut self) -> Result<(), Stopped> {
+        self.rotated.take().map_or(Ok(()), |mut rotated| rotated.log.deliver_unfinished_line(self.sink))
     }
 
     fn report(&mut self, problem: String) -> Result<(), Stopped> {
@@ -173,33 +128,4 @@ impl<'a> Follower<'a> {
         self.problem = Some(problem);
         Ok(())
     }
-}
-
-fn is_same_file(one: &Metadata, other: &Metadata) -> bool {
-    (one.dev(), one.ino()) == (other.dev(), other.ino())
-}
-
-/// Finds where the last `count` lines start by reading blocks from the end.
-fn last_lines_offset(file: &File, count: usize) -> io::Result<u64> {
-    let length = file.metadata()?.len();
-    if count == 0 {
-        return Ok(length);
-    }
-    let mut block = vec![0; READ_BUFFER_BYTES];
-    let mut line_breaks = 0;
-    // The final line break ends the last line instead of starting another one.
-    let mut end = length.saturating_sub(1);
-    while end > 0 {
-        let start = end.saturating_sub(READ_BUFFER_BYTES as u64);
-        let part = &mut block[..(end - start) as usize];
-        file.read_exact_at(part, start)?;
-        for index in (0..part.len()).rev().filter(|index| part[*index] == b'\n') {
-            line_breaks += 1;
-            if line_breaks == count {
-                return Ok(start + index as u64 + 1);
-            }
-        }
-        end = start;
-    }
-    Ok(0)
 }

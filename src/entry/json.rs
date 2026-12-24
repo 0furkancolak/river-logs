@@ -12,6 +12,8 @@ const NESTED_FIELDS_KEY: &str = "fields";
 pub struct Record {
     pub time: Option<String>,
     pub level: Option<Level>,
+    /// The level as written, when it is not one of the known ones.
+    pub unknown_level: Option<String>,
     pub message: Option<String>,
 }
 
@@ -22,9 +24,12 @@ pub fn recognise(line: &str) -> Option<Record> {
     }
     let object: Map<String, Value> = serde_json::from_str(line).ok()?;
     let nested = object.get(NESTED_FIELDS_KEY).and_then(Value::as_object);
+    let level = find(&object, &LEVEL_KEYS, read_level);
+    let written_level = || find(&object, &LEVEL_KEYS, read_unknown_level);
     Some(Record {
         time: find(&object, &TIME_KEYS, read_time),
-        level: find(&object, &LEVEL_KEYS, read_level),
+        level,
+        unknown_level: if level.is_none() { written_level() } else { None },
         message: find(&object, &MESSAGE_KEYS, read_message)
             .or_else(|| find(nested?, &MESSAGE_KEYS, read_message)),
     })
@@ -48,6 +53,15 @@ fn read_level(value: &Value) -> Option<Level> {
         Value::Number(number) => Level::from_number(number.as_u64()?),
         _ => None,
     }
+}
+
+fn read_unknown_level(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::String(name) => Some(strip_controls(name)),
+        other => Some(strip_controls(&other.to_string())),
+    }
+    .filter(|name| !name.trim().is_empty())
 }
 
 fn read_message(value: &Value) -> Option<String> {

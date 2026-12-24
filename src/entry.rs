@@ -23,8 +23,8 @@ pub struct LogEntry {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Body {
-    /// A recognised JSON line. Its level is in [`LogEntry::level`].
-    Json { time: Option<String>, message: String },
+    /// A recognised JSON line. A known level is in [`LogEntry::level`].
+    Json { time: Option<String>, unknown_level: Option<String>, message: String },
     /// Any other line, shown as it came.
     Text(String),
     /// A message from river-logs about the source itself.
@@ -35,8 +35,8 @@ impl LogEntry {
     pub fn from_line(source: SourceId, raw: &[u8]) -> Self {
         let line = String::from_utf8_lossy(raw);
         match json::recognise(&line) {
-            Some(json::Record { time, level, message: Some(message) }) => {
-                Self { source, level, body: Body::Json { time, message } }
+            Some(json::Record { time, level, unknown_level, message: Some(message) }) => {
+                Self { source, level, body: Body::Json { time, unknown_level, message } }
             }
             Some(json::Record { level, message: None, .. }) => {
                 Self { source, level, body: Body::Text(strip_controls(&line)) }
@@ -61,12 +61,15 @@ impl LogEntry {
 impl fmt::Display for LogEntry {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match &self.body {
-            Body::Json { time, message } => {
+            Body::Json { time, unknown_level, message } => {
                 if let Some(time) = time {
                     write!(out, "{time} ")?;
                 }
                 if let Some(level) = self.level {
                     write!(out, "{:<5} ", level.label())?;
+                }
+                if let Some(name) = unknown_level {
+                    write!(out, "{name:<5} ")?;
                 }
                 out.write_str(message)
             }

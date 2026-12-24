@@ -28,9 +28,10 @@ pub fn draw(frame: &mut Frame, view: &mut View) {
 fn log_line<'a>(view: &'a View, entry: &'a LogEntry) -> Line<'a> {
     let mut spans = vec![view.label(entry.source).fg(source_color(entry.source)), " │ ".dark_gray()];
     match &entry.body {
-        Body::Json { time, message } => {
+        Body::Json { time, unknown_level, message } => {
             spans.extend(time.as_ref().map(|time| format!("{time} ").dark_gray()));
             spans.extend(entry.level.map(level_span));
+            spans.extend(unknown_level.as_ref().map(|name| format!("{name:<5} ").into()));
             spans.push(message.as_str().into());
         }
         Body::Text(text) => spans.push(text.as_str().into()),

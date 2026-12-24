@@ -1,10 +1,11 @@
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
 
 use super::super::test_sink;
+use super::open_log::last_lines_offset;
 use super::*;
 use crate::entry::LogEntry;
 
@@ -86,9 +87,45 @@ fn survives_rotation_without_losing_late_lines() {
 
     append(&rotated, "unfinished");
     append(&dir.log(), "after\n");
-    assert_eq!(poll(&mut follower, &entries), ["unfinished", "after"]);
+    assert_eq!(poll(&mut follower, &entries), ["after"]);
+    append(&rotated, " no more\nlast");
     append(&dir.log(), "more\n");
-    assert_eq!(poll(&mut follower, &entries), ["more"]);
+    assert_eq!(poll(&mut follower, &entries), ["unfinished no more", "more"]);
+}
+
+#[test]
+fn a_rotated_file_is_closed_after_a_while() {
+    let dir = TempDir::new();
+    let rotated = dir.0.join("app.log.1");
+    append(&dir.log(), "before\nunfinished");
+    let (sink, entries) = test_sink();
+    let mut follower = Follower::new(dir.log(), 10, &sink);
+    assert_eq!(poll(&mut follower, &entries), ["before"]);
+    fs::rename(dir.log(), &rotated).unwrap();
+    append(&dir.log(), "after\n");
+    assert_eq!(poll(&mut follower, &entries), ["after"]);
+
+    let later: Vec<String> = (0..POLLS_AFTER_ROTATION).flat_map(|_| poll(&mut follower, &entries)).collect();
+    assert_eq!(later, ["unfinished"]);
+    assert!(follower.rotated.is_none());
+    append(&rotated, "\ntoo late\n");
+    assert!(poll(&mut follower, &entries).is_empty());
+}
+
+#[test]
+fn a_second_rotation_keeps_the_unfinished_line_of_the_first() {
+    let dir = TempDir::new();
+    append(&dir.log(), "one");
+    let (sink, entries) = test_sink();
+    let mut follower = Follower::new(dir.log(), 10, &sink);
+    assert!(poll(&mut follower, &entries).is_empty());
+    for (name, text) in [("app.log.1", "two\n"), ("app.log.2", "three\n")] {
+        fs::rename(dir.log(), dir.0.join(name)).unwrap();
+        append(&dir.log(), text);
+        follower.poll().unwrap();
+    }
+    let lines: Vec<String> = entries.try_iter().map(|entry| entry.to_string()).collect();
+    assert_eq!(lines, ["two", "one", "three"]);
 }
 
 #[test]

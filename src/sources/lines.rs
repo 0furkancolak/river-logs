@@ -33,7 +33,12 @@ impl LineSplitter {
         (!self.pending.is_empty()).then(|| self.take_line())
     }
 
-    fn append(&mut self, bytes: &[u8]) {
+    fn append(&mut self, mut bytes: &[u8]) {
+        if self.pending.is_empty() {
+            // A writer that keeps its position after a truncation leaves a gap of NUL bytes.
+            let gap = bytes.iter().take_while(|byte| **byte == 0).count();
+            bytes = &bytes[gap..];
+        }
         let kept = bytes.len().min(MAX_LINE_BYTES - self.pending.len());
         self.pending.extend_from_slice(&bytes[..kept]);
         self.is_cut |= kept < bytes.len();

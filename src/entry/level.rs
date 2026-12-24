@@ -32,7 +32,7 @@ impl Level {
             "info" | "notice" => Some(Self::Info),
             "warn" | "warning" => Some(Self::Warn),
             "error" | "err" => Some(Self::Error),
-            "fatal" | "critical" | "panic" => Some(Self::Fatal),
+            "fatal" | "critical" | "crit" | "panic" | "alert" | "emergency" | "emerg" => Some(Self::Fatal),
             _ => None,
         }
     }

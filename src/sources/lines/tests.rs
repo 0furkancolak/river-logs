@@ -21,3 +21,12 @@ fn cuts_long_lines_and_recovers_on_the_next_one() {
     assert!(lines[0].ends_with(CUT_MARK.as_bytes()));
     assert_eq!(lines[1], b"next");
 }
+
+#[test]
+fn skips_a_gap_of_nul_bytes_before_a_line() {
+    let mut splitter = LineSplitter::default();
+    for _ in 0..3 {
+        assert!(splitter.push(&[0; MAX_LINE_BYTES]).is_empty());
+    }
+    assert_eq!(splitter.push(b"\0\0first\na\0b\n"), [&b"first"[..], b"a\0b"]);
+}

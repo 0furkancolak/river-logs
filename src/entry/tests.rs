@@ -19,7 +19,10 @@ fn shows_time_level_and_message_of_json_lines() {
         (r#"{"level":50,"time":1700000000123,"msg":"pino"}"#, "2023-11-14T22:13:20.123Z ERROR pino"),
         (r#"{"timestamp":"t","level":"DEBUG","fields":{"message":"tracing"}}"#, "t DEBUG tracing"),
         (r#"{"msg":"only a message"}"#, "only a message"),
-        (r#"{"level":"odd","msg":"unknown level"}"#, "unknown level"),
+        (r#"{"level":"odd","msg":"unknown level"}"#, "odd   unknown level"),
+        (r#"{"level":3,"msg":"syslog"}"#, "3     syslog"),
+        (r#"{"level":null,"msg":"no level"}"#, "no level"),
+        (r#"{"level":3,"severity":"alert","msg":"known one wins"}"#, "FATAL known one wins"),
     ];
     for (line, expected) in cases {
         assert_eq!(shown(line), expected);
@@ -63,6 +66,11 @@ fn finds_levels_for_the_filter() {
     let cases = [
         ("2026-01-02T03:04:05.678Z [WARN] disk", Some(Level::Warn)),
         ("ERROR: failed", Some(Level::Error)),
+        ("kernel: CRIT disk", Some(Level::Fatal)),
+        ("<0> EMERG halt", Some(Level::Fatal)),
+        (r#"{"level":"alert","msg":"a"}"#, Some(Level::Fatal)),
+        (r#"{"level":"emergency","msg":"a"}"#, Some(Level::Fatal)),
+        (r#"{"level":"crit","msg":"a"}"#, Some(Level::Fatal)),
         ("an error in prose", None),
         ("ERRORS counted", None),
         (r#"{"level":"error","code":1}"#, Some(Level::Error)),

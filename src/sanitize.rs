@@ -55,11 +55,18 @@ fn skip_control_sequence(chars: &mut Chars) {
     skip_one_if(chars, |next| matches!(next, '@'..='~'));
 }
 
-/// OSC, DCS and similar: everything up to a terminator. ESC is left for the caller, because it
-/// starts either the two-character terminator or a new sequence.
+/// OSC, DCS and similar: everything up to the terminator. A string that is not terminated would
+/// hide the rest of the line, so only its introducer is dropped.
 fn skip_control_string(chars: &mut Chars) {
-    skip_while(chars, |next| !matches!(next, BELL | C1_STRING_TERMINATOR | ESCAPE));
-    skip_one_if(chars, |next| next != ESCAPE);
+    let mut ahead = chars.clone();
+    let is_terminated = match ahead.find(|character| character.is_control()) {
+        Some(BELL | C1_STRING_TERMINATOR) => true,
+        Some(ESCAPE) => ahead.next() == Some('\\'),
+        _ => false,
+    };
+    if is_terminated {
+        *chars = ahead;
+    }
 }
 
 fn peek(chars: &Chars) -> Option<char> {
