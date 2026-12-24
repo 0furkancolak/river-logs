@@ -29,11 +29,15 @@ fn help_and_version_need_no_sources() {
 
 #[test]
 fn rejects_bad_input_with_a_reason() {
-    let cases: [(&[&str], &str); 7] = [
+    let cases: [(&[&str], &str); 11] = [
         (&[], "no sources"),
         (&["--wat"], "unknown option"),
         (&["a.log", "--level"], "needs a value"),
         (&["a.log", "--level", "loud"], "unknown level"),
+        (&["a.log", "--level=loud"], "unknown level"),
+        (&["a.log", "--level="], "unknown level"),
+        (&["a.log", "--plain=yes"], "takes no value"),
+        (&["a.log", "--wat=1"], "unknown option"),
         (&["a.log", "--lines", "many"], "must be between"),
         (&["a.log", "--max-lines", "0"], "must be between"),
         (&["a.log", "--max-lines", "100001"], "must be between"),
@@ -42,4 +46,16 @@ fn rejects_bad_input_with_a_reason() {
         let error = parse_words(words).unwrap_err();
         assert!(error.contains(reason), "{words:?} gave {error:?}");
     }
+}
+
+#[test]
+fn long_options_accept_an_equals_sign() {
+    let joined = ["--config=a=b.toml", "--level=warn", "--filter=x=y", "--lines=5", "c=d.log", "--", "--e=f"];
+    let separate = [
+        "--config", "a=b.toml", "--level", "warn", "--filter", "x=y", "--lines", "5", "c=d.log", "--",
+        "--e=f",
+    ];
+    let parsed = parse_words(&joined);
+    assert!(parsed.is_ok(), "{parsed:?}");
+    assert_eq!(parsed, parse_words(&separate));
 }

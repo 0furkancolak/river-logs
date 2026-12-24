@@ -71,28 +71,26 @@ impl Default for Options {
     }
 }
 
-pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String> {
+pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
     let mut options = Options::default();
-    while let Some(arg) = args.next() {
+    let mut reader = Reader { args, option: String::new(), inline_value: None };
+    while let Some(arg) = reader.next_arg() {
         match arg.to_str() {
             Some("-h" | "--help") => return Ok(Command::Help),
             Some("-V" | "--version") => return Ok(Command::Version),
             Some("--plain") => options.output = OutputMode::Plain,
-            Some("-c" | "--config") => options.config = Some(value(&arg, &mut args)?.into()),
-            Some("-f" | "--filter") => options.filter = text_value(&arg, &mut args)?,
-            Some("-l" | "--level") => options.min_level = Some(level_value(&arg, &mut args)?),
-            Some("-n" | "--lines") => {
-                options.initial_lines = count_value(&arg, &mut args, 0..=LINE_COUNT_LIMIT)?;
-            }
-            Some("--max-lines") => {
-                options.max_lines = count_value(&arg, &mut args, 1..=LINE_COUNT_LIMIT)?;
-            }
-            Some("--") => options.files.extend(args.by_ref().map(PathBuf::from)),
+            Some("-c" | "--config") => options.config = Some(reader.value()?.into()),
+            Some("-f" | "--filter") => options.filter = reader.text()?,
+            Some("-l" | "--level") => options.min_level = Some(reader.level()?),
+            Some("-n" | "--lines") => options.initial_lines = reader.count(0..=LINE_COUNT_LIMIT)?,
+            Some("--max-lines") => options.max_lines = reader.count(1..=LINE_COUNT_LIMIT)?,
+            Some("--") => options.files.extend(reader.args.by_ref().map(PathBuf::from)),
             Some(unknown) if unknown.starts_with('-') => {
                 return Err(format!("unknown option {unknown:?}, see --help"));
             }
             _ => options.files.push(arg.into()),
         }
+        reader.reject_unused_value()?;
     }
     if options.files.is_empty() && options.config.is_none() {
         return Err("no sources given, pass files or --config, see --help".into());
@@ -100,27 +98,53 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String
     Ok(Command::Follow(options))
 }
 
-fn value(option: &OsString, args: &mut impl Iterator<Item = OsString>) -> Result<OsString, String> {
-    args.next().ok_or_else(|| format!("{} needs a value", option.display()))
+/// Reads arguments one by one. The value of a long option may follow it after a space or `=`.
+struct Reader<I> {
+    args: I,
+    /// The last argument, for error messages.
+    option: String,
+    /// The part after `=`, until it is used.
+    inline_value: Option<OsString>,
 }
 
-fn text_value(option: &OsString, args: &mut impl Iterator<Item = OsString>) -> Result<String, String> {
-    value(option, args)?.into_string().map_err(|_| format!("{} needs valid UTF-8", option.display()))
-}
+impl<I: Iterator<Item = OsString>> Reader<I> {
+    fn next_arg(&mut self) -> Option<OsString> {
+        let mut arg = self.args.next()?;
+        let long_option = arg.to_str().filter(|text| text.starts_with("--"));
+        if let Some((name, value)) = long_option.and_then(|text| text.split_once('=')) {
+            self.inline_value = Some(value.into());
+            arg = name.into();
+        }
+        self.option = arg.to_string_lossy().into_owned();
+        Some(arg)
+    }
 
-fn level_value(option: &OsString, args: &mut impl Iterator<Item = OsString>) -> Result<Level, String> {
-    let name = text_value(option, args)?;
-    Level::from_name(&name).ok_or_else(|| format!("unknown level {name:?}, see --help"))
-}
+    fn value(&mut self) -> Result<OsString, String> {
+        let value = self.inline_value.take().or_else(|| self.args.next());
+        value.ok_or_else(|| format!("{} needs a value", self.option))
+    }
 
-fn count_value(
-    option: &OsString,
-    args: &mut impl Iterator<Item = OsString>,
-    allowed: RangeInclusive<usize>,
-) -> Result<usize, String> {
-    let text = text_value(option, args)?;
-    text.parse().ok().filter(|count| allowed.contains(count)).ok_or_else(|| {
-        let (lowest, highest) = (allowed.start(), allowed.end());
-        format!("{} must be between {lowest} and {highest}, got {text:?}", option.display())
-    })
+    fn text(&mut self) -> Result<String, String> {
+        self.value()?.into_string().map_err(|_| format!("{} needs valid UTF-8", self.option))
+    }
+
+    fn level(&mut self) -> Result<Level, String> {
+        let name = self.text()?;
+        Level::from_name(&name).ok_or_else(|| format!("unknown level {name:?}, see --help"))
+    }
+
+    fn count(&mut self, allowed: RangeInclusive<usize>) -> Result<usize, String> {
+        let text = self.text()?;
+        text.parse().ok().filter(|count| allowed.contains(count)).ok_or_else(|| {
+            let (lowest, highest) = (allowed.start(), allowed.end());
+            format!("{} must be between {lowest} and {highest}, got {text:?}", self.option)
+        })
+    }
+
+    fn reject_unused_value(&self) -> Result<(), String> {
+        match self.inline_value {
+            Some(_) => Err(format!("{} takes no value, see --help", self.option)),
+            None => Ok(()),
+        }
+    }
 }
