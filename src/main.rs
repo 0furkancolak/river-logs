@@ -9,6 +9,8 @@ mod sanitize;
 mod screen;
 mod sources;
 mod store;
+#[cfg(feature = "gui")]
+mod window;
 mod worker;
 
 use std::io::Write;

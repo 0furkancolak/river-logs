@@ -3,3 +3,5 @@
 mod plain;
 mod screen;
 mod support;
+#[cfg(feature = "gui")]
+mod window;
