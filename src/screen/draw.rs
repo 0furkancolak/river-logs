@@ -14,15 +14,32 @@ mod tests;
 
 const SOURCE_COLORS: [Color; 6] =
     [Color::Cyan, Color::Green, Color::Magenta, Color::Blue, Color::Yellow, Color::LightCyan];
+const DROPPED_LINES_HINT: &str =
+    "Nothing to show here: older lines were dropped from memory (see --max-lines). End shows the newest.";
 const KEY_HINTS: &str = "q quit  space pause  / filter  l level  arrows scroll";
 
 pub fn draw(frame: &mut Frame, view: &mut View) {
     let [log_area, status_area] =
         Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(frame.area());
     view.page_height = log_area.height.into();
-    let lines: Vec<Line> = view.page().into_iter().map(|entry| log_line(view, entry)).collect();
-    frame.render_widget(Paragraph::new(lines).scroll((0, view.column)), log_area);
+    let max_column = draw_log(frame, log_area, view);
+    view.max_column = max_column;
     draw_status(frame, status_area, view);
+}
+
+/// Returns how many columns of the widest line do not fit.
+fn draw_log(frame: &mut Frame, area: Rect, view: &View) -> u16 {
+    let page = view.page();
+    if page.is_empty() && view.is_paused() && view.has_dropped_lines() {
+        frame.render_widget(Paragraph::new(DROPPED_LINES_HINT.yellow()), area);
+        return 0;
+    }
+    let lines: Vec<Line> = page.into_iter().map(|entry| log_line(view, entry)).collect();
+    let widest = lines.iter().map(Line::width).max().unwrap_or(0);
+    let max_column = u16::try_from(widest).unwrap_or(u16::MAX).saturating_sub(area.width);
+    let column = view.column().min(max_column);
+    frame.render_widget(Paragraph::new(lines).scroll((0, column)), area);
+    max_column
 }
 
 fn log_line<'a>(view: &'a View, entry: &'a LogEntry) -> Line<'a> {
@@ -63,7 +80,7 @@ fn draw_status(frame: &mut Frame, area: Rect, view: &View) {
 }
 
 fn status_line(view: &View) -> Line<'static> {
-    let state = if view.is_paused() { format!("PAUSED +{} new", view.unseen_lines()) } else { "LIVE".into() };
+    let state = if view.is_paused() { format!("PAUSED +{} new", view.new_lines()) } else { "LIVE".into() };
     let level = view.filter().min_level.map_or("all", Level::label);
     let mut parts = vec![state, format!("level: {level}")];
     if !view.filter().text().is_empty() {

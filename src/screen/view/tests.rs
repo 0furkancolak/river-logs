@@ -30,10 +30,10 @@ fn pausing_freezes_the_page_and_counts_new_lines() {
     view.toggle_pause();
     push_lines(&mut view, 5..12);
     assert_eq!(page(&view), ["2", "3", "4"]);
-    assert_eq!(view.unseen_lines(), 7);
+    assert_eq!(view.new_lines(), 7);
     view.toggle_pause();
     assert_eq!(page(&view), ["9", "10", "11"]);
-    assert_eq!(view.unseen_lines(), 0);
+    assert_eq!(view.new_lines(), 0);
 }
 
 #[test]
@@ -109,4 +109,35 @@ fn the_filter_draft_is_bounded_and_applied_only_when_accepted() {
     assert_eq!(view.draft().unwrap().len(), MAX_FILTER_CHARS);
     view.cancel_draft();
     assert_eq!(view.filter().text(), "7");
+}
+
+#[test]
+fn scrolling_back_does_not_count_old_lines_as_new() {
+    let mut view = view_with(0..100, 1000);
+    view.scroll_to_oldest();
+    assert_eq!(view.new_lines(), 0);
+    push_lines(&mut view, 100..103);
+    view.scroll_down(5);
+    assert_eq!(view.new_lines(), 3);
+}
+
+#[test]
+fn new_lines_are_counted_through_the_filter() {
+    let mut view = view_with(0..10, 1000);
+    view.filter.set_text("5");
+    view.toggle_pause();
+    push_lines(&mut view, 10..30);
+    assert_eq!(view.new_lines(), 2);
+    view.clear_filter_text();
+    assert_eq!(view.new_lines(), 20);
+    view.cycle_level();
+    assert_eq!(view.new_lines(), 0);
+}
+
+#[test]
+fn new_lines_are_counted_after_they_left_the_memory() {
+    let mut view = view_with(0..10, 10);
+    view.toggle_pause();
+    push_lines(&mut view, 10..100);
+    assert_eq!(view.new_lines(), 90);
 }

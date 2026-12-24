@@ -44,9 +44,14 @@ fn escape_leaves_the_old_filter_while_editing() {
 #[test]
 fn changes_level_and_column() {
     let mut view = empty_view();
+    view.max_column = SIDEWAYS_STEP * 2 + 1;
     press(&mut view, &[KeyCode::Char('l'), KeyCode::Right, KeyCode::Right, KeyCode::Left]);
     assert_eq!(view.filter().min_level, Some(Level::Trace));
-    assert_eq!(view.column, SIDEWAYS_STEP);
+    assert_eq!(view.column(), SIDEWAYS_STEP);
     press(&mut view, &[KeyCode::Left, KeyCode::Left]);
-    assert_eq!(view.column, 0);
+    assert_eq!(view.column(), 0);
+    press(&mut view, &[KeyCode::Right; 9]);
+    assert_eq!(view.column(), view.max_column);
+    press(&mut view, &[KeyCode::Left]);
+    assert_eq!(view.column(), SIDEWAYS_STEP + 1);
 }

@@ -14,25 +14,30 @@ const MAX_FILTER_CHARS: usize = 200;
 /// Counts every line ever received, so it still names the same line after old ones are dropped.
 type Sequence = u64;
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Position {
-    Newest,
-    /// Paused. The bottom row shows this line or the closest shown line before it.
-    PausedAt(Sequence),
+/// A frozen page. Without one the screen follows the newest line.
+struct Pause {
+    /// The bottom row shows this line or the closest shown line before it.
+    bottom: Sequence,
+    /// The first line that arrives after the pause started.
+    since: Sequence,
+    /// Lines since then that the filter shows.
+    new_lines: usize,
 }
 
 pub struct View {
     entries: VecDeque<LogEntry>,
     first_sequence: Sequence,
     max_lines: usize,
-    position: Position,
+    pause: Option<Pause>,
     filter: Filter,
     /// The text being typed, while the filter is edited.
     draft: Option<String>,
     labels: Vec<String>,
     /// Rows of the log area in the last frame.
     pub page_height: usize,
-    pub column: u16,
+    column: u16,
+    /// How far the widest line of the last frame reaches beyond the screen.
+    pub max_column: u16,
 }
 
 impl View {
@@ -41,12 +46,13 @@ impl View {
             entries: VecDeque::new(),
             first_sequence: 0,
             max_lines,
-            position: Position::Newest,
+            pause: None,
             filter,
             draft: None,
             labels: labels::align(names),
             page_height: 1,
             column: 0,
+            max_column: 0,
         }
     }
 
@@ -54,6 +60,11 @@ impl View {
         if self.entries.len() == self.max_lines {
             self.entries.pop_front();
             self.first_sequence += 1;
+        }
+        if let Some(pause) = &mut self.pause
+            && self.filter.accepts(&entry)
+        {
+            pause.new_lines += 1;
         }
         self.entries.push_back(entry);
     }
@@ -68,22 +79,41 @@ impl View {
 
     pub fn cycle_level(&mut self) {
         self.filter.cycle_level();
+        self.recount_new_lines();
     }
 
     pub fn is_paused(&self) -> bool {
-        self.position != Position::Newest
+        self.pause.is_some()
     }
 
     pub fn toggle_pause(&mut self) {
-        self.position = if self.is_paused() { Position::Newest } else { self.paused_at_newest() };
+        if self.is_paused() {
+            self.pause = None;
+        } else if let Some(newest) = self.end_sequence().checked_sub(1) {
+            self.pause_at(newest);
+        }
     }
 
-    /// Lines received since the pause, whether or not the filter shows them.
-    pub fn unseen_lines(&self) -> u64 {
-        match self.position {
-            Position::Newest => 0,
-            Position::PausedAt(bottom) => self.end_sequence().saturating_sub(bottom + 1),
-        }
+    /// Lines that arrived during the pause and pass the filter.
+    pub fn new_lines(&self) -> usize {
+        self.pause.as_ref().map_or(0, |pause| pause.new_lines)
+    }
+
+    /// Whether the start of the log is no longer in memory.
+    pub fn has_dropped_lines(&self) -> bool {
+        self.first_sequence > 0
+    }
+
+    pub fn column(&self) -> u16 {
+        self.column.min(self.max_column)
+    }
+
+    pub fn scroll_left(&mut self, columns: u16) {
+        self.column = self.column().saturating_sub(columns);
+    }
+
+    pub fn scroll_right(&mut self, columns: u16) {
+        self.column = self.column().saturating_add(columns).min(self.max_column);
     }
 
     /// The entries for the screen, oldest first.
@@ -108,7 +138,7 @@ impl View {
         };
         let target = bottom.saturating_sub(rows).max(self.first_full_page(&shown));
         if target < bottom {
-            self.position = Position::PausedAt(shown[target]);
+            self.pause_at(shown[target]);
         }
     }
 
@@ -117,10 +147,10 @@ impl View {
         let shown = self.shown_sequences();
         let below = self.bottom_index(&shown).unwrap_or(0) + rows;
         let target = below.max(self.first_full_page(&shown));
-        self.position = match shown.get(target) {
-            Some(sequence) if target + 1 < shown.len() => Position::PausedAt(*sequence),
-            _ => Position::Newest,
-        };
+        match shown.get(target) {
+            Some(sequence) if target + 1 < shown.len() => self.pause_at(*sequence),
+            _ => self.pause = None,
+        }
     }
 
     pub fn scroll_to_oldest(&mut self) {
@@ -128,7 +158,7 @@ impl View {
     }
 
     pub fn scroll_to_newest(&mut self) {
-        self.position = Position::Newest;
+        self.pause = None;
     }
 
     pub fn draft(&self) -> Option<&str> {
@@ -156,6 +186,7 @@ impl View {
     pub fn accept_draft(&mut self) {
         if let Some(draft) = self.draft.take() {
             self.filter.set_text(&draft);
+            self.recount_new_lines();
         }
     }
 
@@ -165,30 +196,32 @@ impl View {
 
     pub fn clear_filter_text(&mut self) {
         self.filter.set_text("");
+        self.recount_new_lines();
     }
 
     fn end_sequence(&self) -> Sequence {
         self.first_sequence + self.entries.len() as Sequence
     }
 
-    fn paused_at_newest(&self) -> Position {
-        match self.end_sequence().checked_sub(1) {
-            Some(newest) => Position::PausedAt(newest),
-            None => Position::Newest,
-        }
+    /// Starts a pause, or moves the page of the current one.
+    fn pause_at(&mut self, bottom: Sequence) {
+        let since = self.end_sequence();
+        self.pause.get_or_insert(Pause { bottom, since, new_lines: 0 }).bottom = bottom;
     }
 
-    fn bottom_sequence(&self) -> Sequence {
-        match self.position {
-            Position::Newest => self.end_sequence(),
-            Position::PausedAt(sequence) => sequence,
+    /// A changed filter shows other lines. Only those still in memory can be counted again.
+    fn recount_new_lines(&mut self) {
+        if let Some(pause) = &mut self.pause {
+            let old_entries = pause.since.saturating_sub(self.first_sequence) as usize;
+            let new_entries = self.entries.iter().skip(old_entries);
+            pause.new_lines = new_entries.filter(|entry| self.filter.accepts(entry)).count();
         }
     }
 
     fn entries_up_to_bottom(&self) -> usize {
-        match self.position {
-            Position::Newest => self.entries.len(),
-            Position::PausedAt(sequence) => (sequence + 1).saturating_sub(self.first_sequence) as usize,
+        match &self.pause {
+            None => self.entries.len(),
+            Some(pause) => (pause.bottom + 1).saturating_sub(self.first_sequence) as usize,
         }
     }
 
@@ -207,7 +240,7 @@ impl View {
     }
 
     fn bottom_index(&self, shown: &[Sequence]) -> Option<usize> {
-        let bottom = self.bottom_sequence();
-        shown.partition_point(|sequence| *sequence <= bottom).checked_sub(1)
+        let end = self.first_sequence + self.entries_up_to_bottom() as Sequence;
+        shown.partition_point(|sequence| *sequence < end).checked_sub(1)
     }
 }

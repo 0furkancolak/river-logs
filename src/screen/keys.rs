@@ -53,8 +53,8 @@ fn browse(key: KeyCode, view: &mut View) {
         KeyCode::PageDown => view.scroll_down(view.page_height),
         KeyCode::Home => view.scroll_to_oldest(),
         KeyCode::End => view.scroll_to_newest(),
-        KeyCode::Left => view.column = view.column.saturating_sub(SIDEWAYS_STEP),
-        KeyCode::Right => view.column = view.column.saturating_add(SIDEWAYS_STEP),
+        KeyCode::Left => view.scroll_left(SIDEWAYS_STEP),
+        KeyCode::Right => view.scroll_right(SIDEWAYS_STEP),
         _ => {}
     }
 }

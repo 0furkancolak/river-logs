@@ -36,7 +36,7 @@ fn shows_names_lines_and_status() {
 fn status_shows_pause_filter_and_draft() {
     let mut view = sample_view();
     view.toggle_pause();
-    view.push(LogEntry::from_line(0, b"x"));
+    view.push(LogEntry::from_line(0, b"TRACE z"));
     view.start_editing();
     view.type_character('z');
     assert!(rows(&mut view)[3].starts_with("filter: z▏"));
@@ -54,4 +54,32 @@ fn survives_a_tiny_terminal() {
         view.scroll_up(1);
         view.scroll_to_newest();
     }
+}
+
+#[test]
+fn sideways_scrolling_ends_at_the_widest_visible_line() {
+    let mut view = View::new(&["a".into()], Filter::new("", None), 100);
+    let long_line = format!("{}END", "x".repeat(WIDTH.into()));
+    view.push(LogEntry::from_line(0, long_line.as_bytes()));
+    rows(&mut view);
+    (0..100).for_each(|_| view.scroll_right(8));
+    let row = &rows(&mut view)[0];
+    assert!(row.ends_with("END") && row.chars().count() == usize::from(WIDTH), "{row}");
+
+    (0..3).for_each(|_| view.push(LogEntry::from_line(0, b"short")));
+    assert_eq!(rows(&mut view)[0], "a │ short");
+    view.scroll_right(8);
+    assert_eq!(rows(&mut view)[0], "a │ short");
+}
+
+#[test]
+fn explains_an_empty_page_after_paused_lines_were_dropped() {
+    let mut view = View::new(&["a".into()], Filter::new("", None), 3);
+    view.push(LogEntry::from_line(0, b"old"));
+    view.toggle_pause();
+    assert_eq!(rows(&mut view)[0], "a │ old");
+    (0..5).for_each(|_| view.push(LogEntry::from_line(0, b"new")));
+    let rows = rows(&mut view);
+    assert!(rows[0].contains("dropped from memory"), "{}", rows[0]);
+    assert!(rows[3].starts_with("PAUSED +5 new"), "{}", rows[3]);
 }
