@@ -70,7 +70,7 @@ cargo install --path . --features gui
 river-logs --gui --config kaynaklar.toml
 ```
 
-Linux'ta derlemek için `libxkbcommon-x11-dev` ve `libwayland-dev`, çalıştırmak için bir Vulkan sürücüsü
+Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconfig-dev`, çalıştırmak için bir Vulkan sürücüsü
 (`mesa-vulkan-drivers`) gerekir. macOS'ta Xcode komut satırı araçları yeterli olmalıdır, ancak bu denenmedi.
 
 - Üstte filtre ve hariç tutma kutuları, düzenli ifade ve JSON alanı düğmeleri, en düşük seviye ve kaynaklar
