@@ -83,3 +83,17 @@ fn explains_an_empty_page_after_paused_lines_were_dropped() {
     assert!(rows[0].contains("dropped from memory"), "{}", rows[0]);
     assert!(rows[3].starts_with("PAUSED +5 new"), "{}", rows[3]);
 }
+
+#[test]
+fn the_explanation_of_an_empty_page_fits_a_narrow_terminal() {
+    let mut view = View::new(&["a".into()], Filter::new("", None), 1);
+    view.push(LogEntry::from_line(0, b"old"));
+    view.toggle_pause();
+    view.push(LogEntry::from_line(0, b"new"));
+    let mut terminal = Terminal::new(TestBackend::new(60, HEIGHT)).unwrap();
+    terminal.draw(|frame| draw(frame, &mut view)).unwrap();
+    let screen = terminal.backend().to_string();
+    for part in ["dropped from memory", "Home: oldest kept lines", "End: newest lines"] {
+        assert!(screen.contains(part), "{part:?} is missing in\n{screen}");
+    }
+}

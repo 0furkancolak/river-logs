@@ -133,11 +133,12 @@ impl View {
     /// Moves towards older lines and pauses, but keeps the page full.
     pub fn scroll_up(&mut self, rows: usize) {
         let shown = self.shown_sequences();
-        let Some(bottom) = self.bottom_index(&shown) else {
-            return;
-        };
-        let target = bottom.saturating_sub(rows).max(self.first_full_page(&shown));
-        if target < bottom {
+        let oldest_page = self.first_full_page(&shown);
+        let bottom = self.bottom_index(&shown);
+        let target = bottom.map_or(oldest_page, |bottom| bottom.saturating_sub(rows).max(oldest_page));
+        // Once lines were dropped, the paused page can end above the oldest full one.
+        let can_move = bottom.is_some_and(|bottom| target < bottom) || self.has_dropped_lines();
+        if can_move && bottom != Some(target) && !shown.is_empty() {
             self.pause_at(shown[target]);
         }
     }

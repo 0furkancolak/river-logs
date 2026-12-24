@@ -14,8 +14,8 @@ mod tests;
 
 const SOURCE_COLORS: [Color; 6] =
     [Color::Cyan, Color::Green, Color::Magenta, Color::Blue, Color::Yellow, Color::LightCyan];
-const DROPPED_LINES_HINT: &str =
-    "Nothing to show here: older lines were dropped from memory (see --max-lines). End shows the newest.";
+const DROPPED_LINES_HINT: [&str; 2] =
+    ["Older lines were dropped from memory.", "Home: oldest kept lines  End: newest lines"];
 const KEY_HINTS: &str = "q quit  space pause  / filter  l level  arrows scroll";
 
 pub fn draw(frame: &mut Frame, view: &mut View) {
@@ -31,7 +31,7 @@ pub fn draw(frame: &mut Frame, view: &mut View) {
 fn draw_log(frame: &mut Frame, area: Rect, view: &View) -> u16 {
     let page = view.page();
     if page.is_empty() && view.is_paused() && view.has_dropped_lines() {
-        frame.render_widget(Paragraph::new(DROPPED_LINES_HINT.yellow()), area);
+        frame.render_widget(Paragraph::new(DROPPED_LINES_HINT.map(Line::from).to_vec()).yellow(), area);
         return 0;
     }
     let lines: Vec<Line> = page.into_iter().map(|entry| log_line(view, entry)).collect();

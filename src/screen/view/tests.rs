@@ -141,3 +141,31 @@ fn new_lines_are_counted_after_they_left_the_memory() {
     push_lines(&mut view, 10..100);
     assert_eq!(view.new_lines(), 90);
 }
+
+#[test]
+fn scrolling_up_after_the_paused_lines_were_dropped_shows_the_oldest_kept_ones() {
+    let ways_up: [fn(&mut View); 3] =
+        [|view| view.scroll_up(1), |view| view.scroll_up(view.page_height), View::scroll_to_oldest];
+    for (new_lines, left_on_page) in [(18, 2), (40, 0)] {
+        for go_up in ways_up {
+            let mut view = view_with(0..10, 10);
+            view.toggle_pause();
+            push_lines(&mut view, 10..new_lines);
+            assert_eq!(page(&view).len(), left_on_page);
+            go_up(&mut view);
+            let oldest = new_lines - 10;
+            assert_eq!(page(&view), [oldest, oldest + 1, oldest + 2].map(|number| number.to_string()));
+            assert!(view.is_paused());
+            assert_eq!(view.new_lines(), new_lines - 10);
+        }
+    }
+}
+
+#[test]
+fn scrolling_up_keeps_a_short_frozen_page() {
+    let mut view = view_with(0..1, 100);
+    view.toggle_pause();
+    push_lines(&mut view, 1..5);
+    view.scroll_up(1);
+    assert_eq!(page(&view), ["0"]);
+}
