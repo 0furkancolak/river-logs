@@ -181,9 +181,9 @@ fn keys_work_while_the_standard_input_is_a_source() {
 }
 
 /// Closes the terminal while the program runs, as a closed window or a lost connection does.
-fn close_terminal_under_the_program(after_closing: impl Fn(&Child)) {
+fn close_terminal_under_the_program(command: &str, after_closing: impl Fn(&Child)) {
     let dir = TempDir::new();
-    let script = format!("echo $$ > {}; echo started; exec sleep 300", dir.path("pid").display());
+    let script = format!("echo $$ > {}; echo started; exec {command}", dir.path("pid").display());
     let config =
         dir.write("s.toml", &format!("[[source]]\nname = 'job'\ncommand = ['sh', '-c', '{script}']\n"));
     let (mut controller, terminal) = open_terminal();
@@ -201,18 +201,25 @@ fn close_terminal_under_the_program(after_closing: impl Fn(&Child)) {
     drop(controller);
     after_closing(&viewer.0);
 
-    wait_until("the program ends", || viewer.0.try_wait().unwrap().is_some());
+    // It may report the lost terminal as an error, but it must not crash.
+    let status = wait_for_exit(&mut viewer.0);
+    assert!(status.code().is_some(), "{status}");
     wait_until_process_is_gone(&std::fs::read_to_string(dir.path("pid")).unwrap());
 }
 
 #[test]
 fn a_closed_terminal_ends_the_program_and_its_commands() {
-    close_terminal_under_the_program(|_| {});
+    close_terminal_under_the_program("sleep 300", |_| {});
+}
+
+#[test]
+fn a_terminal_closed_while_lines_arrive_does_not_crash_the_program() {
+    close_terminal_under_the_program("sh -c \"while echo started; do sleep 0.02; done\"", |_| {});
 }
 
 #[test]
 fn a_signal_after_the_terminal_closed_ends_the_program_too() {
-    close_terminal_under_the_program(|child| {
+    close_terminal_under_the_program("sleep 300", |child| {
         // The program may already have noticed the closed terminal.
         let _ = kill_process(Pid::from_child(child), Signal::HUP);
     });

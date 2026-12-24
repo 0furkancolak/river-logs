@@ -35,8 +35,12 @@ pub fn run(
     let mut view = View::new(names, filter, max_lines);
     let mut terminal = ratatui::try_init()?;
     let result = show(&mut terminal, &mut view, entries, stop);
+    let cursor_shown = terminal.show_cursor();
     let restored = ratatui::try_restore();
-    result.and(restored)
+    // Dropping it would print an error if the cursor could not be shown. Without a terminal that
+    // print panics, and the crash would leave the commands of the sources running.
+    std::mem::forget(terminal);
+    result.and(cursor_shown).and(restored)
 }
 
 fn show(

@@ -1,5 +1,6 @@
 //! The window. Everything that needs a display is in this module.
 
+use std::io::Write;
 use std::sync::mpsc::Receiver;
 
 use gpui::{
@@ -82,7 +83,8 @@ pub fn run(setup: Setup) {
         });
         cx.spawn(async move |cx| {
             if let Err(error) = opened.await {
-                eprintln!("river-logs: cannot open a window: {error}");
+                // Unlike eprintln, this does not panic when the terminal is gone.
+                let _ = writeln!(std::io::stderr(), "river-logs: cannot open a window: {error}");
                 cx.update(|cx| cx.quit());
             }
         })
