@@ -12,3 +12,15 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+
+  gui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-dev libwayland-dev xvfb
+      - run: cargo clippy --locked --all-targets --features gui -- -D warnings
+      - run: xvfb-run -a cargo test --locked --features gui -- --include-ignored
