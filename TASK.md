@@ -1,4 +1,4 @@
-# log-viewer
+# river-logs
 
 Birden çok kaynağın logunu canlı izler.
 
