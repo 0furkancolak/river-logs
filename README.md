@@ -11,7 +11,9 @@ Birden çok log dosyasını ve komutun çıktısını aynı anda izler, hepsini 
 - Kopan komutu 1, 2, 4 ... en çok 60 saniye arayla yeniden başlatır.
 - Terminal yoksa satırları düz metin olarak yazar.
 
-![river-logs penceresi, uydurma örnek loglarla](docs/ekran.png)
+![river-logs penceresi açık temada, uydurma örnek loglarla](docs/ekran.png)
+
+Koyu tema: [docs/ekran-koyu.png](docs/ekran-koyu.png)
 
 ## Çalıştırma
 
@@ -73,12 +75,16 @@ river-logs --gui --config kaynaklar.toml
 Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconfig-dev`, çalıştırmak için bir Vulkan sürücüsü
 (`mesa-vulkan-drivers`) gerekir. macOS'ta Xcode komut satırı araçları yeterli olmalıdır, ancak bu denenmedi.
 
-- Üstte filtre ve hariç tutma kutuları, düzenli ifade ve JSON alanı düğmeleri, en düşük seviye ve kaynaklar
-  bulunur. Bir kaynağa tıklayınca satırları gizlenir, yeniden tıklayınca geri gelir.
-- Bir satıra tıklayınca akış duraklar ve satırın tamamı bütün JSON alanlarıyla altta açılır. Bir alana
+- Üstte arama, canlı izleme düğmesi, seviye düğmeleri, hariç tutma kutusu, düzenli ifade ve JSON alanı
+  düğmeleri bulunur. Aranan metin satırlarda işaretlenir. Seviye düğmesindeki sayı, bellekteki o seviyeden
+  satırların sayısıdır; düğme o seviyeyi ve daha ağır olanları gösterir.
+- Solda kaynaklar durumları ve bellekteki satır sayılarıyla durur. Anahtarla satırları gizlenir ve geri gelir.
+- Bir satıra tıklayınca akış duraklar ve satırın tamamı bütün JSON alanlarıyla sağda açılır. Bir alana
   tıklayınca değeri panoya kopyalanır.
+- Dar pencerede ayrıntılar alta iner, kaynaklar gizlenir ve sol üstteki düğmeyle açılır.
 - Sürükleyerek ya da `Shift` ile tıklayarak birden çok satır seçebilirsiniz.
-- Açık ya da koyu tema sistem ayarını izler.
+- Tema sistem ayarını izler, üstteki düğmeyle değiştirilebilir. Seçim, sistem ayarı değişince ya da
+  program kapanınca unutulur.
 
 | Tuş (macOS'ta `Ctrl` yerine `Cmd`) | İşlevi |
 | --- | --- |
@@ -87,7 +93,8 @@ Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconf
 | `Boşluk`, `Ctrl-P` | Duraklatır, yeniden basınca en yeni satıra döner |
 | `Enter` | Ayrıntıları açar ve kapatır |
 | `Ctrl-A`, `Ctrl-C` | Tüm satırları seçer, seçili satırları kopyalar |
-| `Ctrl-F`, `Ctrl-Shift-F` | Filtre ve hariç tutma kutusuna geçer |
+| `Ctrl-B` | Kaynakları gösterir ve gizler |
+| `Ctrl-F`, `Ctrl-Shift-F` | Arama ve hariç tutma kutusuna geçer |
 | `Esc` | Kutudan listeye döner, sonra ayrıntıları kapatır, sonra seçimi kaldırır |
 | `Ctrl-W`, `Ctrl-Q` | Çıkar. Pencereyi kapatmak da programı bitirir |
 
@@ -139,7 +146,7 @@ Uzun seçeneklerin değerini boşlukla ya da `=` ile verebilirsiniz (`--level wa
   seviyeler `FATAL` sayılır. Tanınmayan seviye yazıldığı gibi gösterilir.
 - **Filtre:** Düzenli ifadelerde de büyük küçük harf ayrımı yoktur. Bozuk ifade açılışta hata verir; ekranda
   ve pencerede neden gösterilir, son geçerli filtre kalır. İfadenin derlenmiş boyutu 4 MiB ile sınırlıdır.
-- **Pencere:** Terminal ekranıyla aynı satır deposunu ve filtreyi kullanır. Yalnızca görünen satırlar
+- **Pencere:** Bileşenler `gpui-component`, simgeler Lucide (ISC lisansı) setindendir. Terminal ekranıyla aynı satır deposunu ve filtreyi kullanır. Yalnızca görünen satırlar
   çizilir. Filtre değişince eski satırlar arka planda taranır, pencere bu sırada yanıt vermeye devam eder.
 - **Seviye filtresi:** Düz satırlarda önce `level=warn`, `lvl: error` gibi bir alan (harf büyüklüğü fark
   etmez), sonra ilk 16 kelimede büyük harfle yazılmış seviye adı aranır. Filtre
@@ -180,6 +187,8 @@ xvfb-run -a cargo test --locked --features gui -- --include-ignored
 - Dosya iki okuma arasında kısaltılıp eski boyunu aşarsa kısaltma fark edilmez. 200 ms içinde art arda iki
   rotasyon olursa aradaki dosya atlanabilir.
 - Yalnızca normal dosyalar ve stdin izlenir, adlandırılmış borular desteklenmez.
+- Pencerede saat yalnızca JSON satırlarında ayrı sütundadır, düz satırlarda metnin içinde kalır. "Following"
+  durumu komutun çalıştığını ya da dosyanın okunduğunu gösterir, uzaktaki sistemin sağlığını göstermez.
 - Pencere listesinde satırların ilk 600 karakteri çizilir, sığmayan kısım ayrıntılarda görünür. Pencerede
   yana kaydırma yoktur. Pencerenin boyu ve filtreleri sonraki açılışa taşınmaz.
 - Linux'ta `DISPLAY` ulaşılamayan bir ekranı gösteriyorsa pencere anlaşılır bir hata yerine panik iletisiyle kapanır.

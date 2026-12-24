@@ -13,6 +13,7 @@ Birden çok kaynağın logunu canlı izler.
 - Read the standard input as a source: `command | river-logs -`.
 - An optional GPUI window, opened with `--gui`. It is behind the Cargo feature `gui`, which is off by default; without it `--gui` explains how to install it.
 - The window follows tens of thousands of lines smoothly in a virtual list, with level colors, switches for each source, text filters, a level choice, pause and return to the end, selecting and copying lines, and all fields of a clicked JSON line.
+- It looks like a modern desktop application: a toolbar with search, a list of sources with their state, level badges, a details panel, and designed empty, waiting and error states.
 - The window follows the light or dark system theme, works with the keyboard and in small sizes, and ends the program when it is closed. Its state is tested without a display.
 
 ## Done
