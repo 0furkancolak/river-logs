@@ -4,7 +4,7 @@ Görev tanımı [TASK.md](TASK.md) dosyasında. Kullanıcıyla Türkçe konuşul
 
 ## Kapsam
 - İşin özünü yapan, gerçekten çalışan en küçük sürüm. Sahte veri, boş fonksiyon veya `todo!()` yok.
-- Komut satırı yeterliyse öyle kalır. Canlı ekran gerekiyorsa `ratatui`. GPUI, web arayüzü ve veritabanı yok.
+- Komut satırı yeterliyse öyle kalır. Canlı ekran gerekiyorsa `ratatui`, pencereli arayüz gerekiyorsa GPUI, `gui` özelliğiyle. Web arayüzü ve veritabanı yok.
 - Eksik bırakılan her şey README'de "Sınırlar" başlığında açıkça yazılır.
 
 ## Düzen
