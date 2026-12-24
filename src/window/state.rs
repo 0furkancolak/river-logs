@@ -4,16 +4,20 @@ use std::sync::Arc;
 
 use crate::entry::{LogEntry, SourceId};
 use crate::filter::{Filter, FilterSpec};
-use crate::labels;
+use crate::sources::SourceState;
 use crate::store::{LogStore, Sequence};
 
+mod counts;
 #[cfg(test)]
 mod tests;
 
+pub use counts::Counts;
+
 pub struct WindowState {
     pub store: LogStore,
+    pub counts: Counts,
     pub names: Vec<String>,
-    labels: Vec<String>,
+    pub source_states: Vec<SourceState>,
     /// What the user asked for. The store may still use the last valid filter.
     pub wanted_filter: FilterSpec,
     selection: Option<Selection>,
@@ -51,7 +55,8 @@ pub enum Direction {
 impl WindowState {
     pub fn new(names: Vec<String>, filter: Filter, max_lines: usize) -> Self {
         Self {
-            labels: labels::align(&names),
+            counts: Counts::new(names.len()),
+            source_states: vec![SourceState::default(); names.len()],
             names,
             wanted_filter: filter.spec().clone(),
             store: LogStore::new(filter, max_lines),
@@ -61,8 +66,11 @@ impl WindowState {
         }
     }
 
-    pub fn label(&self, source: SourceId) -> &str {
-        &self.labels[source]
+    pub fn push(&mut self, entry: LogEntry) {
+        self.counts.add(&entry);
+        if let Some(dropped) = self.store.push(entry) {
+            self.counts.remove(&dropped);
+        }
     }
 
     pub fn is_paused(&self) -> bool {
@@ -84,6 +92,27 @@ impl WindowState {
         if !hidden.remove(&source) {
             hidden.insert(source);
         }
+    }
+
+    /// The filter to use for what the user wants, and why a pattern of it cannot be used. In that
+    /// case the last valid patterns stay, while the level and the sources still apply.
+    pub fn usable_filter(&self) -> (Filter, Option<String>) {
+        let wanted = self.wanted_filter.clone();
+        let reason = match Filter::compile(wanted.clone()) {
+            Ok(filter) => return (filter, None),
+            Err(reason) => reason,
+        };
+        let current = self.store.filter();
+        let FilterSpec { min_level, hidden_sources, .. } = wanted;
+        let spec = FilterSpec { min_level, hidden_sources, ..current.spec().clone() };
+        let filter = Filter::compile(spec).unwrap_or_else(|_| current.clone());
+        (filter, Some(reason))
+    }
+
+    /// Shows every line again. How the patterns are read stays as it is.
+    pub fn clear_filter(&mut self) {
+        let FilterSpec { syntax, scope, .. } = self.wanted_filter;
+        self.wanted_filter = FilterSpec { syntax, scope, ..FilterSpec::default() };
     }
 
     /// Chooses the shown line at `index` and pauses, so that it stays in place.

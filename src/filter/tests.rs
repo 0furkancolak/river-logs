@@ -125,3 +125,18 @@ fn cycling_visits_every_level_and_returns_to_all() {
     let expected: Vec<_> = Level::ALL.into_iter().map(Some).chain([None]).collect();
     assert_eq!(visited, expected);
 }
+
+#[cfg(feature = "gui")]
+#[test]
+fn finds_the_places_to_mark_in_the_original_text() {
+    let marked = |include: &str, syntax, text: &'static str| -> Vec<&str> {
+        let spec = FilterSpec { include: include.into(), syntax, ..FilterSpec::default() };
+        let ranges = Filter::compile(spec).unwrap().matches_in(text);
+        ranges.into_iter().map(|range| &text[range]).collect()
+    };
+    assert_eq!(marked("error", Syntax::Text, "Error, then ERROR"), ["Error", "ERROR"]);
+    assert_eq!(marked("istek", Syntax::Text, "İİ İSTEK ıstek ok"), ["İSTEK", "ıstek"]);
+    assert_eq!(marked(r"\d+", Syntax::Regex, "ç 12 34"), ["12", "34"]);
+    assert!(marked("x*", Syntax::Regex, "abc").is_empty());
+    assert!(marked("", Syntax::Text, "abc").is_empty());
+}

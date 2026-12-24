@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use super::backoff::Backoff;
 use super::pipe::deliver_lines;
 use super::process::ProcessGroup;
-use super::{Sink, Stopped};
+use super::{Sink, SourceState, Stopped};
 
 #[cfg(test)]
 mod tests;
@@ -26,6 +26,7 @@ pub fn keep_running(command: &[String], sink: &Sink) {
 fn run_and_wait(command: &[String], backoff: &mut Backoff, sink: &Sink) -> Result<(), Stopped> {
     let started = Instant::now();
     let outcome = run_once(command, sink)?;
+    sink.set_state(SourceState::Interrupted);
     let delay = backoff.delay_after(started.elapsed());
     sink.notice(&format!("{outcome}, restarting in {} s", delay.as_secs()))?;
     sink.sleep(delay)
@@ -41,6 +42,7 @@ fn run_once(command: &[String], sink: &Sink) -> Result<String, Stopped> {
         Ok(process) => process,
         Err(error) => return Ok(format!("cannot start {program}: {error}")),
     };
+    sink.set_state(SourceState::Running);
     let (stdout, stderr) = process.take_output();
     let readers = [stdout.map(|pipe| read_lines(pipe, sink)), stderr.map(|pipe| read_lines(pipe, sink))];
     let outcome = wait_for_exit(&mut process, sink)?;

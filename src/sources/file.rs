@@ -5,7 +5,7 @@ use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::{Sink, Stopped};
+use super::{Sink, SourceState, Stopped};
 
 mod open_log;
 #[cfg(test)]
@@ -55,10 +55,12 @@ impl<'a> Follower<'a> {
         match self.read_current() {
             Ok(()) => {
                 self.problem = None;
+                self.sink.set_state(SourceState::Running);
                 Ok(())
             }
             Err(Interruption::Stopped) => Err(Stopped),
             Err(Interruption::Failed(error)) => {
+                self.sink.set_state(SourceState::Interrupted);
                 if error.kind() == ErrorKind::NotFound {
                     // A file that appears later is new, so it is read in full.
                     self.start = Start::Beginning;

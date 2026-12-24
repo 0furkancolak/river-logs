@@ -12,7 +12,9 @@ fn store_with(lines: std::ops::Range<usize>, max_lines: usize) -> LogStore {
 }
 
 fn push_lines(store: &mut LogStore, lines: std::ops::Range<usize>) {
-    lines.for_each(|number| store.push(LogEntry::from_line(0, number.to_string().as_bytes())));
+    lines.for_each(|number| {
+        store.push(LogEntry::from_line(0, number.to_string().as_bytes()));
+    });
 }
 
 fn shown(store: &LogStore) -> Vec<String> {

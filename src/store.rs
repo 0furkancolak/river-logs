@@ -40,10 +40,10 @@ impl LogStore {
         }
     }
 
-    pub fn push(&mut self, entry: LogEntry) {
-        if self.entries.len() == self.max_lines {
-            self.drop_oldest();
-        }
+    /// Adds a line and returns the one that had to make room for it.
+    pub fn push(&mut self, entry: LogEntry) -> Option<Arc<LogEntry>> {
+        let is_full = self.entries.len() == self.max_lines;
+        let dropped = if is_full { self.drop_oldest() } else { None };
         if self.filter.accepts(&entry) {
             self.shown.push_back(self.end_sequence());
             if let Some(new_lines) = &mut self.new_lines {
@@ -51,14 +51,15 @@ impl LogStore {
             }
         }
         self.entries.push_back(Arc::new(entry));
+        dropped
     }
 
-    fn drop_oldest(&mut self) {
+    fn drop_oldest(&mut self) -> Option<Arc<LogEntry>> {
         if self.shown.front() == Some(&self.first_sequence) {
             self.shown.pop_front();
         }
-        self.entries.pop_front();
         self.first_sequence += 1;
+        self.entries.pop_front()
     }
 
     pub fn filter(&self) -> &Filter {

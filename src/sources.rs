@@ -16,6 +16,9 @@ mod file;
 mod lines;
 mod pipe;
 mod process;
+mod state;
+
+pub use state::{SharedState, SourceState};
 
 /// A full channel slows the sources down instead of using more memory.
 const CHANNEL_CAPACITY: usize = 1024;
@@ -41,6 +44,9 @@ pub enum SourceKind {
 pub struct Sources {
     stop: StopFlag,
     command_threads: Vec<JoinHandle<()>>,
+    /// Only the window shows them.
+    #[cfg(feature = "gui")]
+    states: Vec<SharedState>,
 }
 
 impl Sources {
@@ -50,12 +56,25 @@ impl Sources {
         stop: StopFlag,
     ) -> io::Result<(Self, Receiver<LogEntry>)> {
         let (sender, receiver) = sync_channel(CHANNEL_CAPACITY);
-        let mut sources = Self { stop: stop.clone(), command_threads: Vec::new() };
+        let mut sources = Self {
+            stop: stop.clone(),
+            command_threads: Vec::new(),
+            #[cfg(feature = "gui")]
+            states: Vec::new(),
+        };
         for (source, spec) in specs.into_iter().enumerate() {
-            let sink = Sink { source, sender: sender.clone(), stop: stop.clone() };
+            let state = SharedState::default();
+            #[cfg(feature = "gui")]
+            sources.states.push(state.clone());
+            let sink = Sink { source, sender: sender.clone(), stop: stop.clone(), state };
             sources.start_one(spec.kind, initial_lines, sink)?;
         }
         Ok((sources, receiver))
+    }
+
+    #[cfg(feature = "gui")]
+    pub fn states(&self) -> Vec<SharedState> {
+        self.states.clone()
     }
 
     fn start_one(&mut self, kind: SourceKind, initial_lines: usize, sink: Sink) -> io::Result<()> {
@@ -87,7 +106,9 @@ impl Drop for Sources {
 }
 
 fn follow_standard_input(sink: &Sink) -> Result<(), Stopped> {
+    sink.set_state(SourceState::Running);
     pipe::deliver_lines(io::stdin(), sink)?;
+    sink.set_state(SourceState::Ended);
     sink.notice("the input ended")
 }
 
@@ -101,9 +122,14 @@ struct Sink {
     source: SourceId,
     sender: SyncSender<LogEntry>,
     stop: StopFlag,
+    state: SharedState,
 }
 
 impl Sink {
+    fn set_state(&self, state: SourceState) {
+        self.state.set(state);
+    }
+
     fn line(&self, raw: &[u8]) -> Result<(), Stopped> {
         self.send(LogEntry::from_line(self.source, raw))
     }
@@ -145,5 +171,5 @@ impl Sink {
 #[cfg(test)]
 fn test_sink() -> (Sink, Receiver<LogEntry>) {
     let (sender, receiver) = sync_channel(CHANNEL_CAPACITY);
-    (Sink { source: 0, sender, stop: StopFlag::default() }, receiver)
+    (Sink { source: 0, sender, stop: StopFlag::default(), state: SharedState::default() }, receiver)
 }

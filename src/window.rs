@@ -20,24 +20,29 @@ macro_rules! command_key {
     };
 }
 
-mod colors;
 mod details;
+mod empty;
+mod filter_bar;
 mod log_list;
+mod log_row;
 mod main_view;
+mod sidebar;
 mod state;
 mod status_bar;
+mod text;
+mod theme;
 mod toolbar;
 
 use main_view::MainView;
 use state::WindowState;
 
 const TITLE: &str = "river-logs";
-const WINDOW_WIDTH: f32 = 1100.0;
-const WINDOW_HEIGHT: f32 = 700.0;
-const MIN_WIDTH: f32 = 360.0;
+const WINDOW_WIDTH: f32 = 1200.0;
+const WINDOW_HEIGHT: f32 = 760.0;
+const MIN_WIDTH: f32 = 600.0;
 const MIN_HEIGHT: f32 = 400.0;
 
-actions!(river_logs, [Quit, FocusFilter, FocusExclusion, Dismiss, TogglePause]);
+actions!(river_logs, [Quit, FocusFilter, FocusExclusion, Dismiss, TogglePause, ToggleSources]);
 
 pub struct Setup {
     pub sources: Sources,
@@ -59,13 +64,14 @@ pub fn check_display() -> Result<(), String> {
 
 /// Shows the window until it is closed. On macOS the program may end inside this call.
 pub fn run(setup: Setup) {
-    gpui_platform::application().run(move |cx| {
+    gpui_platform::application().with_assets(gpui_kit_assets::Assets).run(move |cx| {
         gpui_component::init(cx);
         bind_keys(cx);
         cx.set_menus([Menu::new(TITLE).items([MenuItem::action("Quit", Quit)])]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_window_closed(|cx, _| cx.quit()).detach();
 
+        let source_states = setup.sources.states();
         // Dropping the sources waits until their commands are gone. Nothing after `run` is certain
         // to happen, so this is the place for it.
         let mut sources = Some(setup.sources);
@@ -78,7 +84,7 @@ pub fn run(setup: Setup) {
         let state = WindowState::new(setup.names, setup.filter, setup.max_lines);
         let (entries, stop) = (setup.entries, setup.stop);
         let opened = cx.open_window(window_options(cx), move |window, cx| {
-            let view = cx.new(|cx| MainView::new(state, entries, stop, window, cx));
+            let view = cx.new(|cx| MainView::new(state, entries, source_states, stop, window, cx));
             cx.new(|cx| Root::new(view, window, cx))
         });
         cx.spawn(async move |cx| {
@@ -111,6 +117,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(command_key!("f"), FocusFilter, view),
         KeyBinding::new(command_key!("shift-f"), FocusExclusion, view),
         KeyBinding::new(command_key!("p"), TogglePause, view),
+        KeyBinding::new(command_key!("b"), ToggleSources, view),
         KeyBinding::new("escape", Dismiss, view),
     ]);
     log_list::bind_keys(cx);

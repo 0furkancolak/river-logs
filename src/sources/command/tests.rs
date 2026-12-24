@@ -49,9 +49,11 @@ fn reports_a_missing_program_without_its_arguments() {
 fn restarts_after_the_command_ends() {
     let (sink, entries) = test_sink();
     let stop = sink.stop.clone();
+    let state = sink.state.clone();
     let runner = thread::spawn(move || keep_running(&shell("echo hello"), &sink));
     assert_eq!(next_line(&entries), "hello");
     assert_eq!(next_line(&entries), "-- command ended (exit status: 0), restarting in 1 s");
+    assert_eq!(state.get(), SourceState::Interrupted);
     assert_eq!(next_line(&entries), "hello");
     assert_eq!(next_line(&entries), "-- command ended (exit status: 0), restarting in 2 s");
     stop.store(true, Ordering::Relaxed);

@@ -1,50 +1,78 @@
-//! The bottom row: whether the log is live, how much is shown, and messages.
+//! The bottom row, and the message about a filter that cannot be used.
 
 use gpui::prelude::*;
-use gpui::{Context, div};
-use gpui_component::button::Button;
-use gpui_component::{ActiveTheme, Sizable};
+use gpui::{Context, div, px};
+use gpui_component::{Icon, IconName, Sizable};
 
 use super::main_view::MainView;
+use super::text;
+use super::theme::{Palette, SMALL_SIZE, tint};
 
 impl MainView {
-    pub fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let (muted, danger) = (theme.muted_foreground, theme.red);
-        let counts = match self.state.selected_count() {
-            0 | 1 => format!("Lines shown: {}", self.state.store.shown_len()),
-            selected => format!("Lines shown: {}, selected: {selected}", self.state.store.shown_len()),
+    pub fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let palette = Palette::of(cx);
+        let (state_color, state) =
+            if self.state.is_paused() { (palette.warning, "Paused") } else { (palette.success, "Live") };
+        let selected = match self.state.selected_count() {
+            0 | 1 => None,
+            selected => Some(format!("{} selected", text::count(selected))),
         };
-        let message = match &self.filter_error {
-            Some(error) => {
-                div().text_color(danger).child(format!("{error} (the last valid filter is in use)"))
-            }
-            None => div().text_color(muted).children(self.feedback.clone()),
-        };
+        let feedback = self.feedback.clone().map(|feedback| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(Icon::new(IconName::Check).xsmall().text_color(palette.success))
+                .child(feedback)
+        });
         div()
             .flex_none()
+            .h(px(28.0))
+            .px_3()
             .flex()
-            .flex_wrap()
             .items_center()
-            .gap_3()
-            .px_2()
-            .py_1()
+            .gap_4()
+            .bg(palette.surface)
             .border_t_1()
-            .border_color(theme.border)
-            .child(self.render_pause_button(cx))
-            .child(div().text_color(muted).child(counts))
-            .child(message.min_w_0())
+            .border_color(palette.border)
+            .text_size(SMALL_SIZE)
+            .text_color(palette.muted)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().size(px(8.0)).rounded_full().bg(state_color))
+                    .child(state),
+            )
+            .children(selected)
+            .children(feedback)
+            .child(div().flex_1())
+            .child(self.describe_size())
     }
 
-    fn render_pause_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let label = if self.state.is_paused() {
-            format!("Paused, {} new: go to end", self.state.store.new_lines())
-        } else {
-            "Live: pause".into()
-        };
-        Button::new("pause")
-            .label(label)
-            .xsmall()
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx)))
+    fn describe_size(&self) -> String {
+        let shown = text::count(self.state.store.shown_len());
+        let kept = text::count(self.state.counts.total());
+        let limit = if self.state.store.has_dropped_lines() { ", older ones dropped" } else { "" };
+        format!("{shown} of {kept} lines{limit}")
+    }
+
+    pub fn render_filter_error(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let palette = Palette::of(cx);
+        let error = self.filter_error.clone()?;
+        let strip = div()
+            .flex_none()
+            .px_3()
+            .py_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .bg(tint(palette.error))
+            .border_b_1()
+            .border_color(palette.border)
+            .child(Icon::new(IconName::CircleAlert).small().text_color(palette.error))
+            .child(div().min_w_0().child(format!("{error}. The last valid search is still in use.")));
+        Some(strip)
     }
 }

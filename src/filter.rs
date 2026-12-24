@@ -99,6 +99,12 @@ impl Filter {
         entry.is_notice() || (self.accepts_level(entry.level) && self.accepts_text(entry))
     }
 
+    /// Where the wanted pattern is found in `text`, to mark it. Only the window does that.
+    #[cfg(feature = "gui")]
+    pub fn matches_in(&self, text: &str) -> Vec<std::ops::Range<usize>> {
+        self.include.as_ref().map_or_else(Vec::new, |pattern| pattern.find_all(text))
+    }
+
     /// An active level filter hides lines without a known level.
     fn accepts_level(&self, level: Option<Level>) -> bool {
         self.spec.min_level.is_none_or(|lowest| level.is_some_and(|level| level >= lowest))
@@ -151,6 +157,33 @@ impl Pattern {
             Self::Regex(regex) => regex.is_match(text),
         }
     }
+}
+
+#[cfg(feature = "gui")]
+impl Pattern {
+    fn find_all(&self, text: &str) -> Vec<std::ops::Range<usize>> {
+        match self {
+            Self::Folded(pattern) => find_folded(text, pattern),
+            Self::Regex(regex) => {
+                regex.find_iter(text).map(|found| found.range()).filter(|range| !range.is_empty()).collect()
+            }
+        }
+    }
+}
+
+/// Folding can change the length of a character, so the ranges are traced back to `text`.
+#[cfg(feature = "gui")]
+fn find_folded(text: &str, pattern: &str) -> Vec<std::ops::Range<usize>> {
+    let mut folded = String::new();
+    // The original character of every byte of `folded`.
+    let mut origins = Vec::new();
+    for (start, character) in text.char_indices() {
+        let original = &text[start..start + character.len_utf8()];
+        folded.push_str(&fold_case(original));
+        origins.resize(folded.len(), start..start + original.len());
+    }
+    let found = folded.match_indices(pattern);
+    found.map(|(start, part)| origins[start].start..origins[start + part.len() - 1].end).collect()
 }
 
 /// The library explains errors with a drawing over several lines. The last one says what is wrong.

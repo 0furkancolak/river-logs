@@ -1,113 +1,88 @@
-//! The patterns, the levels and the sources.
+//! The top row: the name, the search and the main actions.
 
 use gpui::prelude::*;
-use gpui::{Context, div, px};
-use gpui_component::button::Button;
+use gpui::{Context, FontWeight, Window, div, px};
+use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::input::Input;
-use gpui_component::{ActiveTheme, Selectable, Sizable};
+use gpui_component::kbd::Kbd;
+use gpui_component::{ActiveTheme, Icon, IconName, Sizable};
 
-use super::colors::{level_color, source_color};
-use super::main_view::MainView;
-use crate::entry::{Level, SourceId};
-use crate::filter::{Scope, Syntax};
+use super::main_view::{KEY_CONTEXT, MainView, WindowWidth};
+use super::theme::{self, Palette, TITLE_SIZE};
+use super::{FocusFilter, TITLE, TogglePause, ToggleSources, text};
 
-const INPUT_MIN_WIDTH: f32 = 140.0;
-/// Room for three rows. More sources scroll.
-const SOURCES_MAX_HEIGHT: f32 = 84.0;
+const HEIGHT: f32 = 56.0;
+const SEARCH_MAX_WIDTH: f32 = 480.0;
 
 impl MainView {
-    pub fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_toolbar(
+        &self,
+        width: WindowWidth,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let palette = Palette::of(cx);
+        let shows_shortcut = width == WindowWidth::Wide;
+        let shortcut = Kbd::binding_for_action(&FocusFilter, Some(KEY_CONTEXT), window);
+        let search = Input::new(&self.include_input)
+            .prefix(Icon::new(IconName::Search).small().text_color(palette.muted))
+            .when_some(shortcut.filter(|_| shows_shortcut), Input::suffix)
+            .cleanable(true);
         div()
             .flex_none()
+            .h(px(HEIGHT))
+            .px_3()
             .flex()
-            .flex_col()
-            .gap_2()
-            .p_2()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .child(self.render_patterns(cx))
-            .child(self.render_levels(cx))
-            .child(self.render_sources(cx))
-    }
-
-    fn render_patterns(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let spec = &self.state.wanted_filter;
-        let field = |input| div().flex_1().min_w(px(INPUT_MIN_WIDTH)).child(Input::new(input).small());
-        div()
-            .flex()
-            .flex_wrap()
             .items_center()
-            .gap_2()
-            .child(field(&self.include_input))
-            .child(field(&self.exclude_input))
-            .child(
-                switch("regex", "Regex", spec.syntax == Syntax::Regex)
-                    .tooltip("Read both patterns as regular expressions")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.change_filter(
-                            |state| state.wanted_filter.syntax = state.wanted_filter.syntax.toggled(),
-                            cx,
-                        );
-                    })),
-            )
-            .child(
-                switch("fields", "JSON fields", spec.scope == Scope::AllFields)
-                    .tooltip("Search every field of JSON lines too")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.change_filter(
-                            |state| state.wanted_filter.scope = state.wanted_filter.scope.toggled(),
-                            cx,
-                        );
-                    })),
-            )
+            .gap_3()
+            .bg(palette.surface)
+            .child(self.render_sources_button(cx))
+            .child(div().flex_none().text_size(TITLE_SIZE).font_weight(FontWeight::SEMIBOLD).child(TITLE))
+            .child(div().flex_1().min_w_0().child(div().w_full().max_w(px(SEARCH_MAX_WIDTH)).child(search)))
+            .child(render_theme_button(cx))
+            .child(self.render_pause_button(cx))
     }
 
-    fn render_levels(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let levels = std::iter::once(None).chain(Level::ALL.map(Some));
-        let buttons: Vec<_> = levels.map(|level| self.render_level(level, cx)).collect();
-        div().flex().flex_wrap().gap_1().children(buttons)
+    fn render_sources_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        Button::new("toggle-sources")
+            .ghost()
+            .icon(IconName::PanelLeft)
+            .accessibility_label("Show or hide the sources")
+            .tooltip_with_action("Show or hide the sources", &ToggleSources, Some(KEY_CONTEXT))
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_sources(window, cx)))
     }
 
-    fn render_level(&self, level: Option<Level>, cx: &mut Context<Self>) -> Button {
-        let label = level.map_or("ALL", Level::label);
-        let color = level.map_or(cx.theme().foreground, |level| level_color(cx.theme(), level));
-        switch(label, label, self.state.wanted_filter.min_level == level)
-            .text_color(color)
-            .tooltip("Lowest level to show")
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.change_filter(|state| state.wanted_filter.min_level = level, cx);
-            }))
-    }
-
-    fn render_sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let sources: Vec<_> =
-            (0..self.state.names.len()).map(|source| self.render_source(source, cx)).collect();
-        div()
-            .id("sources")
-            .max_h(px(SOURCES_MAX_HEIGHT))
-            .overflow_y_scroll()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .children(sources)
-    }
-
-    fn render_source(&self, source: SourceId, cx: &mut Context<Self>) -> Button {
-        let is_hidden = self.state.wanted_filter.hidden_sources.contains(&source);
-        let theme = cx.theme();
-        let color = if is_hidden { theme.muted_foreground } else { source_color(theme, source) };
-        let mark = if is_hidden { "○" } else { "●" };
-        switch(("source", source), "", !is_hidden)
-            .label(format!("{mark} {}", self.state.names[source]))
-            .text_color(color)
-            .tooltip("Show or hide this source")
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.change_filter(|state| state.toggle_source(source), cx);
-            }))
+    /// Going back to the end is the main action while paused, pausing is not while live.
+    fn render_pause_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let new_lines = self.state.store.new_lines();
+        let button = Button::new("pause").on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx)));
+        if !self.state.is_paused() {
+            return button.outline().icon(IconName::Pause).label("Pause").tooltip_with_action(
+                "Stop scrolling, new lines are still collected",
+                &TogglePause,
+                Some(KEY_CONTEXT),
+            );
+        }
+        let label = match new_lines {
+            0 => "Go live".into(),
+            new_lines => format!("Go live ({} new)", text::count(new_lines)),
+        };
+        button.primary().icon(IconName::Play).label(label).tooltip_with_action(
+            "Follow the newest lines again",
+            &TogglePause,
+            Some(KEY_CONTEXT),
+        )
     }
 }
 
-/// A button that stays pressed while its setting is on.
-fn switch(id: impl Into<gpui::ElementId>, label: &'static str, is_on: bool) -> Button {
-    Button::new(id).label(label).small().outline().selected(is_on)
+fn render_theme_button(cx: &mut Context<MainView>) -> impl IntoElement + use<> {
+    let is_dark = cx.theme().is_dark();
+    let (icon, name) =
+        if is_dark { (IconName::Sun, "Use light colors") } else { (IconName::Moon, "Use dark colors") };
+    Button::new("theme")
+        .ghost()
+        .icon(icon)
+        .accessibility_label(name)
+        .tooltip(name)
+        .on_click(cx.listener(|_, _, _, cx| theme::toggle_mode(cx)))
 }

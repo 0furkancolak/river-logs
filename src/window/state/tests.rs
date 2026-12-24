@@ -1,4 +1,6 @@
 use super::*;
+use crate::entry::Level;
+use crate::filter::{Scope, Syntax};
 
 fn state_with(lines: std::ops::Range<usize>, max_lines: usize) -> WindowState {
     let filter = Filter::compile(FilterSpec::default()).unwrap();
@@ -8,7 +10,9 @@ fn state_with(lines: std::ops::Range<usize>, max_lines: usize) -> WindowState {
 }
 
 fn push_lines(state: &mut WindowState, lines: std::ops::Range<usize>) {
-    lines.for_each(|number| state.store.push(LogEntry::from_line(number % 2, number.to_string().as_bytes())));
+    lines.for_each(|number| {
+        state.push(LogEntry::from_line(number % 2, number.to_string().as_bytes()));
+    });
 }
 
 fn apply_wanted_filter(state: &mut WindowState) {
@@ -89,4 +93,60 @@ fn details_belong_to_the_line_chosen_last() {
     assert_eq!(state.detailed_entry().unwrap().to_string(), "3");
     state.clear_selection();
     assert!(state.detailed_entry().is_none());
+}
+
+#[test]
+fn counts_the_lines_in_memory_by_level_and_source() {
+    let mut state = state_with(0..0, 4);
+    for line in ["ERROR one", "FATAL two", "INFO three", "plain"] {
+        state.push(LogEntry::from_line(0, line.as_bytes()));
+    }
+    assert_eq!(state.counts.of_source(0), 4);
+    assert_eq!(state.counts.of_level(Level::Error), 1);
+    state.push(LogEntry::from_line(1, b"ERROR five"));
+    state.push(LogEntry::from_line(1, b"ERROR six"));
+    assert_eq!((state.counts.of_source(0), state.counts.of_source(1)), (2, 2));
+    assert_eq!(state.counts.of_level(Level::Error), 2);
+    assert_eq!(state.counts.of_level(Level::Fatal), 0);
+}
+
+#[test]
+fn clearing_the_filter_shows_everything_and_keeps_how_patterns_are_read() {
+    let mut state = state_with(0..4, 10);
+    state.wanted_filter = FilterSpec {
+        include: "9".into(),
+        exclude: "1".into(),
+        syntax: Syntax::Regex,
+        scope: Scope::AllFields,
+        min_level: Some(Level::Error),
+        hidden_sources: [1].into(),
+    };
+    apply_wanted_filter(&mut state);
+    assert_eq!(state.store.shown_len(), 0);
+    state.clear_filter();
+    apply_wanted_filter(&mut state);
+    assert_eq!(state.store.shown_len(), 4);
+    assert_eq!(state.wanted_filter.syntax, Syntax::Regex);
+    assert_eq!(state.wanted_filter.scope, Scope::AllFields);
+}
+
+#[test]
+fn an_unfinished_expression_does_not_block_the_level_and_the_sources() {
+    let mut state = state_with(0..0, 10);
+    for line in ["ERROR disk", "INFO disk", "ERROR network"] {
+        state.push(LogEntry::from_line(0, line.as_bytes()));
+    }
+    state.wanted_filter.include = "disk".into();
+    apply_wanted_filter(&mut state);
+    state.wanted_filter = FilterSpec {
+        include: "(".into(),
+        syntax: Syntax::Regex,
+        min_level: Some(Level::Error),
+        ..Default::default()
+    };
+    let (filter, reason) = state.usable_filter();
+    assert!(reason.unwrap().contains("unclosed group"));
+    state.store.set_filter(filter);
+    assert_eq!(state.store.shown_len(), 1);
+    assert_eq!(state.store.shown_entry(0).unwrap().to_string(), "ERROR disk");
 }
