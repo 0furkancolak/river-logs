@@ -79,7 +79,10 @@ fn to_spec(table: SourceTable, base: &Path) -> Result<SourceSpec, String> {
             SourceKind::Command(command)
         }
         (None, Some(_)) => return Err(format!("source {name:?} has an empty command")),
-        _ => return Err(format!("source {name:?} needs either file or command")),
+        (Some(_), Some(_)) => {
+            return Err(format!("source {name:?} has both file and command, only one is allowed"));
+        }
+        (None, None) => return Err(format!("source {name:?} needs either file or command")),
     };
     Ok(SourceSpec { name, kind })
 }

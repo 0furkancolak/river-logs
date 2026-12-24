@@ -26,7 +26,7 @@ fn reads_files_and_commands() {
 fn rejects_broken_sources() {
     let cases = [
         ("[[source]]\nname = 'a'", "either file or command"),
-        ("[[source]]\nname = 'a'\nfile = 'x'\ncommand = ['y']", "either file or command"),
+        ("[[source]]\nname = 'a'\nfile = 'x'\ncommand = ['y']", "has both file and command"),
         ("[[source]]\nname = 'a'\ncommand = []", "empty command"),
         ("[[source]]\nname = ' '\nfile = 'x'", "source name"),
         ("[[source]]\nname = \"a\\u001b[2J\"\nfile = 'x'", "source name"),
