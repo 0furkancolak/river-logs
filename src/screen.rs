@@ -1,0 +1,100 @@
+//! The live screen.
+
+use std::io;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
+
+use ratatui::DefaultTerminal;
+use ratatui::crossterm::event::{self, Event, KeyEventKind};
+
+use crate::entry::LogEntry;
+use crate::filter::Filter;
+use crate::sources::StopFlag;
+
+mod draw;
+mod keys;
+mod view;
+
+use keys::Outcome;
+use view::View;
+
+/// Upper limit for the delay before a key press is handled.
+const FRAME_TIME: Duration = Duration::from_millis(50);
+
+pub fn run(
+    entries: &Receiver<LogEntry>,
+    names: Vec<String>,
+    filter: Filter,
+    max_lines: usize,
+    stop: &StopFlag,
+) -> io::Result<()> {
+    let mut view = View::new(&names, filter, max_lines);
+    let mut terminal = ratatui::try_init()?;
+    let result = show(&mut terminal, &mut view, entries, stop);
+    let restored = ratatui::try_restore();
+    result.and(restored)
+}
+
+fn show(
+    terminal: &mut DefaultTerminal,
+    view: &mut View,
+    entries: &Receiver<LogEntry>,
+    stop: &StopFlag,
+) -> io::Result<()> {
+    let mut is_outdated = true;
+    while !stop.load(Ordering::Relaxed) {
+        if is_outdated {
+            terminal.draw(|frame| draw::draw(frame, view))?;
+        }
+        let has_new_lines = collect_for_one_frame(view, entries);
+        let input = handle_input(view)?;
+        if input == Input::Quit {
+            break;
+        }
+        is_outdated = has_new_lines || input == Input::Handled;
+    }
+    Ok(())
+}
+
+/// Takes entries until the frame time is over and tells whether there were any.
+fn collect_for_one_frame(view: &mut View, entries: &Receiver<LogEntry>) -> bool {
+    let deadline = Instant::now() + FRAME_TIME;
+    let mut has_new_lines = false;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return has_new_lines;
+        }
+        match entries.recv_timeout(left) {
+            Ok(entry) => {
+                view.push(entry);
+                has_new_lines = true;
+            }
+            Err(RecvTimeoutError::Timeout) => return has_new_lines,
+            // Only happens while stopping. Sleeping keeps the last frames from spinning.
+            Err(RecvTimeoutError::Disconnected) => std::thread::sleep(left),
+        }
+    }
+}
+
+#[derive(PartialEq)]
+enum Input {
+    Nothing,
+    Handled,
+    Quit,
+}
+
+fn handle_input(view: &mut View) -> io::Result<Input> {
+    let mut input = Input::Nothing;
+    while event::poll(Duration::ZERO)? {
+        input = Input::Handled;
+        if let Event::Key(key) = event::read()?
+            && key.kind != KeyEventKind::Release
+            && keys::handle(key, view) == Outcome::Quit
+        {
+            return Ok(Input::Quit);
+        }
+    }
+    Ok(input)
+}

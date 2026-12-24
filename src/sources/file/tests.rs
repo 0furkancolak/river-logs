@@ -1,0 +1,127 @@
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::Receiver;
+
+use super::super::test_sink;
+use super::*;
+use crate::entry::LogEntry;
+
+/// A directory that is removed at the end of the test.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let unique = format!("log-viewer-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        let path = std::env::temp_dir().join(unique);
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+
+    fn log(&self) -> PathBuf {
+        self.0.join("app.log")
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn append(path: &Path, text: &str) {
+    let mut file = OpenOptions::new().append(true).create(true).open(path).unwrap();
+    file.write_all(text.as_bytes()).unwrap();
+}
+
+/// Polls once and returns what was delivered.
+fn poll(follower: &mut Follower, entries: &Receiver<LogEntry>) -> Vec<String> {
+    follower.poll().unwrap();
+    entries.try_iter().map(|entry| entry.to_string()).collect()
+}
+
+#[test]
+fn starts_with_the_last_lines_and_follows() {
+    let dir = TempDir::new();
+    append(&dir.log(), "one\ntwo\nthree\n");
+    let (sink, entries) = test_sink();
+    let mut follower = Follower::new(dir.log(), 2, &sink);
+    assert_eq!(poll(&mut follower, &entries), ["two", "three"]);
+    append(&dir.log(), "four\nfi");
+    assert_eq!(poll(&mut follower, &entries), ["four"]);
+    append(&dir.log(), "ve\n");
+    assert_eq!(poll(&mut follower, &entries), ["five"]);
+}
+
+#[test]
+fn finds_the_last_lines_across_blocks() {
+    let dir = TempDir::new();
+    let text: String = (0..30_000).map(|number| format!("line {number}\n")).collect();
+    append(&dir.log(), &text);
+    let file = File::open(dir.log()).unwrap();
+    let tail = |count| &text[last_lines_offset(&file, count).unwrap() as usize..];
+    assert_eq!(tail(0), "");
+    assert_eq!(tail(1), "line 29999\n");
+    assert_eq!(tail(20_000).lines().count(), 20_000);
+    assert_eq!(tail(20_000).lines().next(), Some("line 10000"));
+    assert_eq!(tail(30_000), text);
+    assert_eq!(tail(50_000), text);
+}
+
+#[test]
+fn survives_rotation_without_losing_late_lines() {
+    let dir = TempDir::new();
+    let rotated = dir.0.join("app.log.1");
+    append(&dir.log(), "before\n");
+    let (sink, entries) = test_sink();
+    let mut follower = Follower::new(dir.log(), 10, &sink);
+    assert_eq!(poll(&mut follower, &entries), ["before"]);
+
+    fs::rename(dir.log(), &rotated).unwrap();
+    append(&dir.log(), "");
+    append(&rotated, "late\n");
+    assert_eq!(poll(&mut follower, &entries), ["late"]);
+
+    append(&rotated, "unfinished");
+    append(&dir.log(), "after\n");
+    assert_eq!(poll(&mut follower, &entries), ["unfinished", "after"]);
+    append(&dir.log(), "more\n");
+    assert_eq!(poll(&mut follower, &entries), ["more"]);
+}
+
+#[test]
+fn starts_over_after_truncation() {
+    let dir = TempDir::new();
+    append(&dir.log(), "a long first line\nrest");
+    let (sink, entries) = test_sink();
+    let mut follower = Follower::new(dir.log(), 10, &sink);
+    assert_eq!(poll(&mut follower, &entries), ["a long first line"]);
+    fs::write(dir.log(), "new\n").unwrap();
+    assert_eq!(poll(&mut follower, &entries), ["rest", "new"]);
+}
+
+#[test]
+fn reports_a_missing_file_once_and_reads_it_in_full_when_it_appears() {
+    let dir = TempDir::new();
+    let (sink, entries) = test_sink();
+    let mut follower = Follower::new(dir.log(), 1, &sink);
+    let notices = poll(&mut follower, &entries);
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].ends_with("waiting for the file"), "{notices:?}");
+    assert!(poll(&mut follower, &entries).is_empty());
+    append(&dir.log(), "one\ntwo\n");
+    assert_eq!(poll(&mut follower, &entries), ["one", "two"]);
+
+    fs::remove_file(dir.log()).unwrap();
+    assert_eq!(poll(&mut follower, &entries).len(), 1);
+}
+
+#[test]
+fn refuses_what_is_not_a_regular_file() {
+    let dir = TempDir::new();
+    let (sink, entries) = test_sink();
+    let mut follower = Follower::new(dir.0.clone(), 1, &sink);
+    assert_eq!(poll(&mut follower, &entries), ["-- not a regular file, waiting for the file"]);
+}

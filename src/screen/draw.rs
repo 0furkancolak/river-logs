@@ -1,0 +1,73 @@
+//! Paints the view: log lines and one status row.
+
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Style, Stylize};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
+
+use super::view::View;
+use crate::entry::{Body, Level, LogEntry, SourceId};
+
+#[cfg(test)]
+mod tests;
+
+const SOURCE_COLORS: [Color; 6] =
+    [Color::Cyan, Color::Green, Color::Magenta, Color::Blue, Color::Yellow, Color::LightCyan];
+const KEY_HINTS: &str = "q quit  space pause  / filter  l level  arrows scroll";
+
+pub fn draw(frame: &mut Frame, view: &mut View) {
+    let [log_area, status_area] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(frame.area());
+    view.page_height = log_area.height.into();
+    let lines: Vec<Line> = view.page().into_iter().map(|entry| log_line(view, entry)).collect();
+    frame.render_widget(Paragraph::new(lines).scroll((0, view.column)), log_area);
+    draw_status(frame, status_area, view);
+}
+
+fn log_line<'a>(view: &'a View, entry: &'a LogEntry) -> Line<'a> {
+    let mut spans = vec![view.label(entry.source).fg(source_color(entry.source)), " │ ".dark_gray()];
+    match &entry.body {
+        Body::Json { time, message } => {
+            spans.extend(time.as_ref().map(|time| format!("{time} ").dark_gray()));
+            spans.extend(entry.level.map(level_span));
+            spans.push(message.as_str().into());
+        }
+        Body::Text(text) => spans.push(text.as_str().into()),
+        Body::Notice(_) => spans.push(entry.to_string().yellow().italic()),
+    }
+    Line::from(spans)
+}
+
+fn source_color(source: SourceId) -> Color {
+    SOURCE_COLORS[source % SOURCE_COLORS.len()]
+}
+
+fn level_span(level: Level) -> Span<'static> {
+    let color = match level {
+        Level::Trace | Level::Debug => Color::DarkGray,
+        Level::Info => Color::Green,
+        Level::Warn => Color::Yellow,
+        Level::Error | Level::Fatal => Color::Red,
+    };
+    Span::styled(format!("{:<5} ", level.label()), Style::new().fg(color))
+}
+
+fn draw_status(frame: &mut Frame, area: Rect, view: &View) {
+    let line = match view.draft() {
+        Some(draft) => Line::from(format!("filter: {draft}▏  (Enter apply, Esc cancel)")),
+        None => status_line(view),
+    };
+    frame.render_widget(Paragraph::new(line).reversed(), area);
+}
+
+fn status_line(view: &View) -> Line<'static> {
+    let state = if view.is_paused() { format!("PAUSED +{} new", view.unseen_lines()) } else { "LIVE".into() };
+    let level = view.filter().min_level.map_or("all", Level::label);
+    let mut parts = vec![state, format!("level: {level}")];
+    if !view.filter().text().is_empty() {
+        parts.push(format!("filter: {}", view.filter().text()));
+    }
+    parts.push(KEY_HINTS.into());
+    Line::from(parts.join(" │ "))
+}

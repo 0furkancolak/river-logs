@@ -1,0 +1,57 @@
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+
+use super::*;
+use crate::filter::Filter;
+
+const WIDTH: u16 = 100;
+const HEIGHT: u16 = 4;
+
+fn rows(view: &mut View) -> Vec<String> {
+    let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap();
+    terminal.draw(|frame| draw(frame, view)).unwrap();
+    let cells = terminal.backend().buffer().content();
+    let row_text = |row: &[ratatui::buffer::Cell]| row.iter().map(|cell| cell.symbol()).collect::<String>();
+    cells.chunks(WIDTH.into()).map(|row| row_text(row).trim_end().to_string()).collect()
+}
+
+fn sample_view() -> View {
+    let mut view = View::new(&["api".into(), "web-1".into()], Filter::new("", None), 100);
+    view.push(LogEntry::from_line(0, br#"{"time":"10:00","level":"warn","msg":"slow"}"#));
+    view.push(LogEntry::from_line(1, b"\x1b[31mplain ERROR\x1b[0m"));
+    view.push(LogEntry::notice(1, "command ended"));
+    view
+}
+
+#[test]
+fn shows_names_lines_and_status() {
+    let rows = rows(&mut sample_view());
+    assert_eq!(rows[0], "api   │ 10:00 WARN  slow");
+    assert_eq!(rows[1], "web-1 │ plain ERROR");
+    assert_eq!(rows[2], "web-1 │ -- command ended");
+    assert!(rows[3].starts_with("LIVE │ level: all │ q quit"), "{}", rows[3]);
+}
+
+#[test]
+fn status_shows_pause_filter_and_draft() {
+    let mut view = sample_view();
+    view.toggle_pause();
+    view.push(LogEntry::from_line(0, b"x"));
+    view.start_editing();
+    view.type_character('z');
+    assert!(rows(&mut view)[3].starts_with("filter: z▏"));
+    view.accept_draft();
+    view.cycle_level();
+    assert!(rows(&mut view)[3].starts_with("PAUSED +1 new │ level: TRACE │ filter: z │"));
+}
+
+#[test]
+fn survives_a_tiny_terminal() {
+    let mut view = sample_view();
+    for (width, height) in [(1, 1), (3, 2), (0, 0)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| draw(frame, &mut view)).unwrap();
+        view.scroll_up(1);
+        view.scroll_to_newest();
+    }
+}

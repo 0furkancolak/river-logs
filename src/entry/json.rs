@@ -1,0 +1,55 @@
+use serde_json::{Map, Value};
+
+use super::{Level, timestamp};
+use crate::sanitize::strip_controls;
+
+const TIME_KEYS: [&str; 4] = ["time", "timestamp", "@timestamp", "ts"];
+const LEVEL_KEYS: [&str; 4] = ["level", "severity", "lvl", "levelname"];
+const MESSAGE_KEYS: [&str; 2] = ["message", "msg"];
+/// Rust's `tracing` nests the message in this object.
+const NESTED_FIELDS_KEY: &str = "fields";
+
+pub struct Record {
+    pub time: Option<String>,
+    pub level: Option<Level>,
+    pub message: Option<String>,
+}
+
+/// Returns `None` when the line is not a JSON object.
+pub fn recognise(line: &str) -> Option<Record> {
+    if !line.trim_start().starts_with('{') {
+        return None;
+    }
+    let object: Map<String, Value> = serde_json::from_str(line).ok()?;
+    let nested = object.get(NESTED_FIELDS_KEY).and_then(Value::as_object);
+    Some(Record {
+        time: find(&object, &TIME_KEYS, read_time),
+        level: find(&object, &LEVEL_KEYS, read_level),
+        message: find(&object, &MESSAGE_KEYS, read_message)
+            .or_else(|| find(nested?, &MESSAGE_KEYS, read_message)),
+    })
+}
+
+fn find<T>(object: &Map<String, Value>, keys: &[&str], read: fn(&Value) -> Option<T>) -> Option<T> {
+    keys.iter().filter_map(|key| object.get(*key)).find_map(read)
+}
+
+fn read_time(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(strip_controls(text)),
+        Value::Number(number) => timestamp::format_epoch(number.as_f64()?),
+        _ => None,
+    }
+}
+
+fn read_level(value: &Value) -> Option<Level> {
+    match value {
+        Value::String(name) => Level::from_name(name.trim()),
+        Value::Number(number) => Level::from_number(number.as_u64()?),
+        _ => None,
+    }
+}
+
+fn read_message(value: &Value) -> Option<String> {
+    value.as_str().map(strip_controls)
+}
