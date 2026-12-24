@@ -1,0 +1,146 @@
+//! Runs the real program on a pseudo terminal.
+
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Write};
+use std::os::fd::OwnedFd;
+use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use crate::support::{TempDir, append, program, stop, wait_for_exit, wait_until, wait_until_process_is_gone};
+use rustix::process::{Pid, Signal, kill_process};
+use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+use rustix::termios::{LocalModes, Winsize, tcgetattr, tcsetwinsize};
+
+const ROWS: usize = 10;
+const COLUMNS: usize = 100;
+const ENTER_SCREEN: &str = "\u{1b}[?1049h";
+const LEAVE_SCREEN: &str = "\u{1b}[?1049l";
+
+struct ScreenViewer {
+    child: Child,
+    controller: File,
+    /// Kept open so that the terminal modes can still be read after the program ended.
+    terminal: File,
+    output: Arc<Mutex<Vec<u8>>>,
+}
+
+impl ScreenViewer {
+    fn start(args: &[&str]) -> Self {
+        let (controller, terminal) = open_terminal();
+        let end = || Stdio::from(terminal.try_clone().unwrap());
+        let child = program().args(args).stdin(end()).stdout(end()).stderr(end()).spawn().unwrap();
+        let output = Arc::new(Mutex::new(Vec::new()));
+        collect(controller.try_clone().unwrap(), output.clone());
+        Self { child, controller, terminal, output }
+    }
+
+    fn press(&mut self, keys: &str) {
+        self.controller.write_all(keys.as_bytes()).unwrap();
+    }
+
+    fn output(&self) -> String {
+        String::from_utf8_lossy(&self.output.lock().unwrap()).into_owned()
+    }
+
+    /// The visible rows, joined with line breaks.
+    fn picture(&self) -> String {
+        paint(&self.output())
+    }
+
+    fn wait_for(&self, text: &str) {
+        wait_until(&format!("the screen shows {text:?}"), || self.picture().contains(text));
+    }
+
+    fn assert_terminal_is_restored(&self) {
+        wait_until("the program leaves its screen", || self.output().contains(LEAVE_SCREEN));
+        let modes = tcgetattr(&self.terminal).unwrap().local_modes;
+        assert!(modes.contains(LocalModes::ICANON | LocalModes::ECHO));
+    }
+}
+
+impl Drop for ScreenViewer {
+    fn drop(&mut self) {
+        stop(&mut self.child);
+    }
+}
+
+fn open_terminal() -> (File, File) {
+    let controller: OwnedFd = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+    grantpt(&controller).unwrap();
+    unlockpt(&controller).unwrap();
+    let name = ptsname(&controller, Vec::new()).unwrap().into_string().unwrap();
+    let terminal = OpenOptions::new().read(true).write(true).open(name).unwrap();
+    let size = Winsize { ws_row: ROWS as u16, ws_col: COLUMNS as u16, ws_xpixel: 0, ws_ypixel: 0 };
+    tcsetwinsize(&terminal, size).unwrap();
+    (controller.into(), terminal)
+}
+
+fn collect(mut controller: File, output: Arc<Mutex<Vec<u8>>>) {
+    thread::spawn(move || {
+        let mut buffer = [0; 4096];
+        while let Ok(count @ 1..) = controller.read(&mut buffer) {
+            output.lock().unwrap().extend_from_slice(&buffer[..count]);
+        }
+    });
+}
+
+/// A minimal terminal. The program sends only changed cells, so its raw output is not readable.
+/// It understands cursor moves (`ESC [ row ; column H`) and ignores other sequences.
+fn paint(output: &str) -> String {
+    let mut cells = vec![[' '; COLUMNS]; ROWS];
+    let (mut row, mut column) = (0, 0);
+    let mut parts = output.split('\u{1b}');
+    parts.next();
+    for part in parts {
+        let end = part.find(|character: char| character.is_ascii_alphabetic()).unwrap_or(part.len());
+        let (sequence, rest) = part.split_at(end);
+        if rest.starts_with('H') {
+            let position = sequence.trim_start_matches('[').split_once(';');
+            let (new_row, new_column) = position.unwrap_or(("1", "1"));
+            row = new_row.parse::<usize>().unwrap() - 1;
+            column = new_column.parse::<usize>().unwrap() - 1;
+        }
+        for character in rest.chars().skip(1).take(COLUMNS - column) {
+            cells[row][column] = character;
+            column += 1;
+        }
+    }
+    cells.iter().map(|row| row.iter().collect::<String>()).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn shows_filters_pauses_and_quits() {
+    let dir = TempDir::new();
+    let log = dir.write("a.log", "alpha-line\nbeta-line\n");
+    let mut viewer = ScreenViewer::start(&[log.to_str().unwrap()]);
+    viewer.wait_for("a.log │ beta-line");
+    assert!(viewer.output().contains(ENTER_SCREEN));
+    viewer.press("/alp\r");
+    viewer.wait_for("filter: alp │");
+    assert!(!viewer.picture().contains("beta-line"));
+    viewer.press(" ");
+    viewer.wait_for("PAUSED");
+    append(&log, "alpha-while-paused\n");
+    viewer.wait_for("+1 new");
+    assert!(!viewer.picture().contains("alpha-while-paused"));
+    viewer.press(" ");
+    viewer.wait_for("alpha-while-paused");
+    viewer.press("q");
+    assert!(wait_for_exit(&mut viewer.child).success());
+    viewer.assert_terminal_is_restored();
+}
+
+#[test]
+fn a_signal_restores_the_terminal_and_ends_commands() {
+    let dir = TempDir::new();
+    let script = format!("echo $$ > {}; echo started; exec sleep 300", dir.path("pid").display());
+    let config =
+        dir.write("s.toml", &format!("[[source]]\nname = 'job'\ncommand = ['sh', '-c', '{script}']\n"));
+    let mut viewer = ScreenViewer::start(&["-c", config.to_str().unwrap()]);
+    viewer.wait_for("started");
+    kill_process(Pid::from_child(&viewer.child), Signal::TERM).unwrap();
+    assert!(wait_for_exit(&mut viewer.child).success());
+    viewer.assert_terminal_is_restored();
+    wait_until_process_is_gone(&std::fs::read_to_string(dir.path("pid")).unwrap());
+}

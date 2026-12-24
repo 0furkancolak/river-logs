@@ -1,0 +1,133 @@
+//! Runs the real program without a terminal.
+
+use std::fs;
+use std::io::Read;
+use std::process::Stdio;
+
+use crate::support::{TempDir, Viewer, append, program, wait_for_exit, wait_until_process_is_gone};
+use rustix::process::Signal;
+
+#[test]
+fn merges_files_and_commands_with_their_names() {
+    let dir = TempDir::new();
+    dir.write("api.log", "{\"time\":\"10:00\",\"level\":\"info\",\"msg\":\"ready\",\"port\":80}\n");
+    let web = dir.write("web.log", "\u{1b}[32mplain\u{1b}[0m line\n");
+    let config = dir.write(
+        "sources.toml",
+        "[[source]]\nname = 'api'\nfile = 'api.log'\n\
+         [[source]]\nname = 'job'\ncommand = ['sh', '-c', 'echo from command; exec sleep 300']\n",
+    );
+    let viewer = Viewer::start(program().arg("--config").arg(config).arg(web));
+    let mut lines = [viewer.next_line(), viewer.next_line(), viewer.next_line()];
+    lines.sort();
+    assert_eq!(lines, ["api     | 10:00 INFO  ready", "job     | from command", "web.log | plain line"]);
+}
+
+#[test]
+fn filters_by_text_and_level() {
+    let dir = TempDir::new();
+    let log =
+        dir.write("a.log", "INFO disk ok\nERROR network\n{\"level\":\"error\",\"msg\":\"Disk full\"}\n");
+    let viewer = Viewer::start(program().args(["--filter", "disk", "--level", "warn"]).arg(log));
+    assert_eq!(viewer.next_line(), "a.log | ERROR Disk full");
+}
+
+#[test]
+fn follows_through_rotation_and_truncation() {
+    let dir = TempDir::new();
+    let log = dir.write("a.log", "old\nstart\n");
+    let viewer = Viewer::start(program().args(["--lines", "1"]).arg(&log));
+    assert_eq!(viewer.next_line(), "a.log | start");
+
+    fs::rename(&log, dir.path("a.log.1")).unwrap();
+    append(&log, "after the rotation\n");
+    assert_eq!(viewer.next_line(), "a.log | after the rotation");
+
+    fs::write(&log, "short\n").unwrap();
+    assert_eq!(viewer.next_line(), "a.log | short");
+}
+
+#[test]
+fn restarts_a_dropped_command() {
+    let dir = TempDir::new();
+    let config =
+        dir.write("s.toml", "[[source]]\nname = 'job'\ncommand = ['sh', '-c', 'echo up; kill -9 $$']\n");
+    let viewer = Viewer::start(program().arg("-c").arg(config));
+    assert_eq!(viewer.next_line(), "job | up");
+    let notice = viewer.next_notice();
+    assert!(notice.contains("signal: 9") && notice.ends_with("restarting in 1 s"), "{notice}");
+    assert_eq!(viewer.next_line(), "job | up");
+    assert!(viewer.next_notice().ends_with("restarting in 2 s"));
+}
+
+#[test]
+fn signals_end_the_program_and_its_commands() {
+    for signal in [Signal::TERM, Signal::INT, Signal::HUP] {
+        let dir = TempDir::new();
+        let config = dir.write(
+            "s.toml",
+            "[[source]]\nname = 'job'\ncommand = ['sh', '-c', 'sleep 300 & echo $!; echo $$; wait']\n",
+        );
+        let mut viewer = Viewer::start(program().arg("-c").arg(config));
+        let pids = [viewer.next_line(), viewer.next_line()];
+        viewer.signal(signal);
+        assert!(viewer.wait().success());
+        pids.iter().for_each(|line| wait_until_process_is_gone(line.trim_start_matches("job | ")));
+    }
+}
+
+#[test]
+fn a_reader_that_does_not_read_cannot_block_the_exit() {
+    let dir = TempDir::new();
+    let config = dir.write(
+        "s.toml",
+        &format!(
+            "[[source]]\nname = 'job'\ncommand = ['sh', '-c', 'echo $$ > {}; exec yes']\n",
+            dir.path("pid").display()
+        ),
+    );
+    let mut child =
+        program().arg("-c").arg(config).stdin(Stdio::null()).stdout(Stdio::piped()).spawn().unwrap();
+    // Proves that lines flow. The rest is left unread until the pipe is full.
+    child.stdout.as_mut().unwrap().read_exact(&mut [0; 4096]).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    rustix::process::kill_process(rustix::process::Pid::from_child(&child), Signal::TERM).unwrap();
+    assert!(wait_for_exit(&mut child).success());
+    wait_until_process_is_gone(&fs::read_to_string(dir.path("pid")).unwrap());
+}
+
+#[test]
+fn a_closed_output_ends_the_program_quietly() {
+    let dir = TempDir::new();
+    let config = dir.write("s.toml", "[[source]]\nname = 'job'\ncommand = ['yes']\n");
+    let mut child = program()
+        .arg("-c")
+        .arg(config)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    assert!(wait_for_exit(&mut child).success());
+    let mut errors = String::new();
+    child.stderr.take().unwrap().read_to_string(&mut errors).unwrap();
+    assert_eq!(errors, "");
+}
+
+#[test]
+fn bad_input_fails_with_a_reason() {
+    let dir = TempDir::new();
+    let broken = dir.write("broken.toml", "[[source]\n");
+    let cases = [
+        (vec![], "no sources given"),
+        (vec!["--config".into(), dir.path("missing.toml")], "No such file"),
+        (vec!["--config".into(), broken], "TOML parse error"),
+    ];
+    for (args, reason) in cases {
+        let output = program().args(args).stdin(Stdio::null()).output().unwrap();
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(errors.contains(reason), "{errors}");
+    }
+}
