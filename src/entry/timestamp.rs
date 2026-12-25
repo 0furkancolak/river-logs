@@ -24,7 +24,6 @@ const TIME_KEYS: [&str; 3] = ["time=", "ts=", "timestamp="];
 const BRACKETS_SEARCHED: usize = 3;
 const MAX_ZONE_HOURS: i64 = 14;
 /// Length of `Dec 25 00:09:16`.
-#[cfg(any(feature = "gui", test))]
 const SYSLOG_BYTES: usize = 15;
 
 pub fn now() -> Millis {
@@ -68,7 +67,6 @@ pub fn parse(text: &str) -> Option<Millis> {
 }
 
 /// Leaves out the time at the start of a plain line, for places that show it separately.
-#[cfg(any(feature = "gui", test))]
 pub fn without_stamp(line: &str) -> &str {
     let start = line.trim_start_matches(['[', '(', ' ']);
     let mut date_first = Reader(start);

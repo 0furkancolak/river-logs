@@ -106,16 +106,17 @@ fn formats_epoch_numbers_in_every_unit() {
 fn keeps_every_field_of_json_lines() {
     let line = r#"{"msg":"m","code":7,"http":{"status":503},"stack":"a\n\tb\u001b[2J","x":null}"#;
     let entry = LogEntry::from_line(0, line.as_bytes());
+    let entry_fields = entry.fields();
     let fields: Vec<(&str, &str)> =
-        entry.fields.iter().map(|field| (field.name.as_str(), field.value.as_str())).collect();
+        entry_fields.iter().map(|field| (field.name.as_str(), field.value.as_str())).collect();
     let mut expected =
         [("code", "7"), ("http", r#"{"status":503}"#), ("msg", "m"), ("stack", "a\n    b"), ("x", "null")];
     let mut sorted = fields.clone();
     sorted.sort();
     expected.sort();
     assert_eq!(sorted, expected);
-    assert!(LogEntry::from_line(0, b"plain").fields.is_empty());
-    assert_eq!(LogEntry::from_line(0, br#"{"a":1}"#).fields.len(), 1);
+    assert!(LogEntry::from_line(0, b"plain").fields().is_empty());
+    assert_eq!(LogEntry::from_line(0, br#"{"a":1}"#).fields().len(), 1);
 }
 
 #[test]
@@ -224,4 +225,67 @@ fn leaves_the_leading_time_out_of_a_line() {
     for (line, rest) in cases {
         assert_eq!(timestamp::without_stamp(line), rest, "line {line:?}");
     }
+}
+
+fn fields_of(line: &str) -> Vec<(String, String)> {
+    let entry = LogEntry::from_line(0, line.as_bytes());
+    entry.fields().iter().map(|field| (field.name.clone(), field.value.clone())).collect()
+}
+
+fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
+    expected.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect()
+}
+
+#[test]
+fn reads_the_fields_of_key_value_lines() {
+    let line = r#"level=info route=/a?b=c empty= err="bağlantı \"koptu\"\nsonra" ok=true"#;
+    let expected = [
+        ("level", "info"),
+        ("route", "/a?b=c"),
+        ("empty", ""),
+        ("err", "bağlantı \"koptu\"\nsonra"),
+        ("ok", "true"),
+    ];
+    assert_eq!(fields_of(line), pairs(&expected));
+    assert_eq!(LogEntry::from_line(0, line.as_bytes()).to_string(), line, "the look stays");
+}
+
+#[test]
+fn key_value_pairs_follow_a_time_an_origin_and_a_level() {
+    for line in [
+        "status=200",
+        "2026-03-04T12:00:01.5Z status=200",
+        "2026-03-04 12:00:01 INFO  status=200",
+        "[2026-03-04 12:00:01] [warn] status=200",
+        "error: status=200",
+        "Mar  4 12:00:01 web-1 nginx[12]: status=200",
+        "Mar  4 12:00:01 web-1 nginx[12]: ERROR status=200 ",
+    ] {
+        assert_eq!(fields_of(line), pairs(&[("status", "200")]), "line {line:?}");
+    }
+}
+
+#[test]
+fn other_lines_have_no_key_value_fields() {
+    for line in [
+        "set a=b and go",
+        "a=b then stop",
+        "INFO request handled status=200",
+        "  status=200",
+        "a = b",
+        "a==\"b",
+        "a=\"open",
+        "a=\"b\"c",
+        "=b",
+        "if(a)=b",
+        "INFO",
+        "",
+    ] {
+        assert_eq!(fields_of(line), pairs(&[]), "line {line:?}");
+    }
+}
+
+#[test]
+fn quoted_values_are_cleaned_and_unknown_escapes_stay() {
+    assert_eq!(fields_of(r#"a="\u001b[31mred" b="\x41""#), pairs(&[("a", "red"), ("b", r"\x41")]));
 }

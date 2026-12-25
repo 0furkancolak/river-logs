@@ -260,7 +260,7 @@ fn render_column(entry: &LogEntry, name: &str, palette: &Palette) -> impl IntoEl
         .truncate()
         .when(is_number, |cell| cell.text_right().pr_4())
         .text_color(palette.text)
-        .child(shorten(value, MAX_ROW_CHARS).replace('\n', " "))
+        .child(shorten(&value, MAX_ROW_CHARS).replace('\n', " "))
 }
 
 fn mark_style(mark: Mark, palette: &Palette) -> HighlightStyle {

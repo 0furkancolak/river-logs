@@ -1,4 +1,4 @@
-//! Rules about one field of JSON lines, as in `status=500`.
+//! Rules about one field of JSON or `key=value` lines, as in `status=500`.
 
 use std::fmt;
 
@@ -46,7 +46,7 @@ impl FieldRule {
     }
 
     fn accepts(&self, entry: &LogEntry) -> bool {
-        let is_equal = entry.field(&self.name) == Some(self.value.as_str());
+        let is_equal = entry.field(&self.name).as_deref() == Some(self.value.as_str());
         is_equal == (self.comparison == Comparison::Equal)
     }
 }

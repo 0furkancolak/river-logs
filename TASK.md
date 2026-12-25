@@ -15,7 +15,7 @@ Birden çok kaynağın logunu canlı izler.
 - The window follows tens of thousands of lines smoothly in a virtual list, with level colors, switches for each source, text filters, a level choice, pause and return to the end, selecting and copying lines, and all fields of a clicked JSON line.
 - Its look is its own, a river: a full-width strip of stacked counts over time, where dragging chooses a time range; sources as colored arms that can also flow side by side in lanes; details that open below the clicked line; a map of errors at the right edge. Dark first, dense but calm, cyan and violet, with designed empty, waiting and error states.
 - Join the lines of a stack trace into one record, group lines of the same pattern with their number, and optionally sort by time stamp.
-- Filter by the value of a JSON field, equal or not equal, and show fields as columns.
+- Read the fields of JSON lines and of lines that consist of `key=value` pairs (logfmt), without changing how those look. Filter by the value of a field, equal or not equal, and show fields as columns.
 - Jump to the next or previous error, match and bookmark. Mark lines. Highlight and alert by rules of the user.
 - Save filters by name in a local settings file, write the shown lines to a file, and let the window remember its size and filter.
 - Read a rotated file that was compressed with gzip. The terminal screen offers what fits it of all this.

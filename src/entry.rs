@@ -1,9 +1,11 @@
 //! One log line after it was recognised and cleaned.
 
+use std::borrow::Cow;
 use std::fmt;
 
 mod json;
 mod level;
+mod logfmt;
 mod record;
 #[cfg(test)]
 mod tests;
@@ -23,7 +25,7 @@ pub struct LogEntry {
     pub level: Option<Level>,
     pub body: Body,
     /// Every top-level field, when the line is a JSON object.
-    pub fields: Box<[Field]>,
+    json_fields: Box<[Field]>,
     /// Further lines of the same record, such as a stack trace.
     pub more: Vec<String>,
     /// The time that the line itself tells.
@@ -62,7 +64,12 @@ impl LogEntry {
             Some(message) => Body::Json { time: record.time, unknown_level: record.unknown_level, message },
             None => Body::Text(strip_controls(&line)),
         };
-        Self { level: record.level, fields: record.fields, stamp: record.stamp, ..Self::new(source, body) }
+        Self {
+            level: record.level,
+            json_fields: record.fields,
+            stamp: record.stamp,
+            ..Self::new(source, body)
+        }
     }
 
     pub fn notice(source: SourceId, text: &str) -> Self {
@@ -70,7 +77,15 @@ impl LogEntry {
     }
 
     fn new(source: SourceId, body: Body) -> Self {
-        Self { source, level: None, body, fields: Box::default(), more: Vec::new(), stamp: None, moment: 0 }
+        Self {
+            source,
+            level: None,
+            body,
+            json_fields: Box::default(),
+            more: Vec::new(),
+            stamp: None,
+            moment: 0,
+        }
     }
 
     /// The text without the time and the level of a JSON line.
@@ -81,15 +96,28 @@ impl LogEntry {
         }
     }
 
-    pub fn field(&self, name: &str) -> Option<&str> {
-        self.fields.iter().find(|field| field.name == name).map(|field| field.value.as_str())
+    /// The fields of a JSON line, or the pairs of a `key=value` line. Pairs are read only when they
+    /// are needed, because storing them for every line costs much more time and memory.
+    pub fn fields(&self) -> Cow<'_, [Field]> {
+        match &self.body {
+            Body::Text(text) if self.json_fields.is_empty() => Cow::Owned(logfmt::fields_of(text)),
+            _ => Cow::Borrowed(&self.json_fields),
+        }
+    }
+
+    pub fn field(&self, name: &str) -> Option<Cow<'_, str>> {
+        let is_wanted = |field: &&Field| field.name == name;
+        match self.fields() {
+            Cow::Borrowed(fields) => fields.iter().find(is_wanted).map(|field| field.value.as_str().into()),
+            Cow::Owned(fields) => fields.iter().find(is_wanted).map(|field| field.value.clone().into()),
+        }
     }
 
     /// The fields of a JSON line that its time, level and message do not already tell.
     #[cfg(feature = "gui")]
     pub fn further_fields(&self) -> impl Iterator<Item = &Field> {
         let has_message = matches!(self.body, Body::Json { .. });
-        self.fields.iter().filter(move |field| has_message && !json::is_known_key(&field.name))
+        self.json_fields.iter().filter(move |field| has_message && !json::is_known_key(&field.name))
     }
 
     pub fn is_notice(&self) -> bool {

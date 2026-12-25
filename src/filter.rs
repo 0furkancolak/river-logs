@@ -73,7 +73,7 @@ pub enum Scope {
     /// The line as it is shown.
     #[default]
     Line,
-    /// Also every field of a JSON line, as `name=value`.
+    /// Also every field of a JSON or `key=value` line, as `name=value`.
     AllFields,
 }
 
@@ -226,7 +226,7 @@ impl Filter {
         let mut texts = vec![entry.to_string()];
         texts.extend(entry.more.iter().cloned());
         if self.spec.scope == Scope::AllFields {
-            texts.extend(entry.fields.iter().map(|field| format!("{}={}", field.name, field.value)));
+            texts.extend(entry.fields().iter().map(|field| format!("{}={}", field.name, field.value)));
         }
         texts
     }

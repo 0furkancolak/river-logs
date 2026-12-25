@@ -3,8 +3,8 @@
 Birden çok log dosyasını ve komutun çıktısını aynı anda izler, hepsini tek ekranda birleştirir.
 
 - Kaynaklar yerel dosyalar ve `ssh host journalctl -f` gibi komutlardır.
-- JSON satırlarını tanır; zamanı, seviyeyi ve mesajı gösterir. Diğer satırlar olduğu gibi kalır.
-- Metne, düzenli ifadeye, seviyeye, JSON alanına ve zaman aralığına göre filtreler, istenmeyen satırları gizler.
+- JSON satırlarını tanır; zamanı, seviyeyi ve mesajı gösterir. Diğer satırlar olduğu gibi kalır, `status=200` gibi çiftleri alan sayılır.
+- Metne, düzenli ifadeye, seviyeye, alan değerine ve zaman aralığına göre filtreler, istenmeyen satırları gizler.
 - Hata izi gibi çok satırlı kayıtları tek kayıtta toplar, aynı kalıptan satırları gruplar ("4.213 satır").
 - Logların zamana yayılımını çizer; hatalar arasında atlatır, satır işaretletir, filtreleri adla saklar.
 - Belirlediğiniz metni renklendirir, görüldüğünde uyarır.
@@ -99,14 +99,14 @@ Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconf
 - **Kollar:** Her kaynak renkli bir düğmedir; durumunu ve bellekteki satır sayısını taşır. Tıklayınca satırları
   gizlenir. Yanındaki seviye düğmesi o seviyeyi ve daha ağır olanları gösterir.
 - **Şeritler:** `Ctrl-L` her kaynağı kendi sütununda akıtır. Sığmayan kaynaklar son sütunu paylaşır.
-- **Ayrıntı:** Tıklanan satır yerinde açılır: metnin tamamı, devam satırları ve bütün JSON alanları altında
+- **Ayrıntı:** Tıklanan satır yerinde açılır: metnin tamamı, devam satırları ve bütün alanlar altında
   görünür. Alanın yanındaki düğmelerle o değere eşit olanları ya da olmayanları süzebilir, alanı sütun
   yapabilir, değeri kopyalayabilirsiniz.
 - **Kalıplar:** `Ctrl-G` yalnızca sayıları farklı olan satırları tek satırda toplar ve sayar. Tıklayınca o
   kalıbın satırları kalır.
 - **Harita:** Sağ kenar bütün listeyi küçük gösterir: kırmızı çizgi hata, mor çizgi işaretlenmiş satırdır.
   Tıklayınca oraya gider.
-- **Arama:** Yanındaki düğmelerle düzenli ifadeye ve JSON alanlarına geçebilir, ya da öbür satırları gizlemeden
+- **Arama:** Yanındaki düğmelerle düzenli ifadeye ve bütün alanlara geçebilir, ya da öbür satırları gizlemeden
   yalnızca eşleşmeleri işaretletebilirsiniz.
 - Yıldız düğmesi filtreleri adla saklar, indirme düğmesi görünen satırları dosyaya yazar, saat düğmesi zaman
   damgasına göre sıralar.
@@ -140,15 +140,15 @@ Uzun seçeneklerin değerini boşlukla ya da `=` ile verebilirsiniz (`--level wa
 | `-f`, `--filter METİN` | Yalnızca metni içeren satırlar, büyük küçük harf ayrımı yoktur (`i`, `ı`, `I`, `İ` eş sayılır) |
 | `-x`, `--exclude METİN` | Metni içeren satırları gizler |
 | `-r`, `--regex` | İki metni de düzenli ifade olarak okur |
-| `--fields` | İki metni JSON satırlarının bütün alanlarında da arar. Alanlar `ad=değer` biçimindedir (`status=500`) |
-| `-w`, `--where KURAL` | JSON alanının değerine göre: `status=500` ya da `status!=200`. Yinelenebilir, aynı alanın eşitlikleri birbirinin seçeneğidir |
+| `--fields` | İki metni bütün alanlarda da arar. Alanlar `ad=değer` biçimindedir (`status=500`) |
+| `-w`, `--where KURAL` | Alanın değerine göre: `status=500` ya da `status!=200`. Yinelenebilir, aynı alanın eşitlikleri birbirinin seçeneğidir |
 | `--saved AD` | Ekranda ya da pencerede saklanmış bir filtreyle başlar |
 | `-l`, `--level SEVİYE` | En düşük seviye: `trace`, `debug`, `info`, `warn`, `error`, `fatal` |
 | `-n`, `--lines SAYI` | Başlangıçta her dosyanın sonundan gösterilecek satır sayısı, varsayılan 100 |
 | `--max-lines SAYI` | Ekranın bellekte tuttuğu satır sayısı, varsayılan 10000, en çok 100000 |
 | `--split-lines` | Hata izinin her satırını ayrı kayıt sayar |
 | `--sort` | Geliş sırası yerine zaman damgasına göre sıralar (ekran ve pencere) |
-| `--columns ADLAR` | Virgülle ayrılmış JSON alanlarını sütun yapar (ekran ve pencere) |
+| `--columns ADLAR` | Virgülle ayrılmış alanları sütun yapar (ekran ve pencere) |
 | `--highlight METİN` | Metni renklendirir, yinelenebilir (ekran ve pencere) |
 | `--alert METİN` | Metni içeren yeni satırda uyarır, yinelenebilir |
 | `--plain` | Terminal olsa da düz çıktı |
@@ -166,7 +166,7 @@ Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` do
 | `/` | Metin filtresini düzenler. `Enter` uygular, `Esc` vazgeçer |
 | `x` | Hariç tutulacak metni düzenler |
 | `r` | Düzenli ifadeyi açar ve kapatır |
-| `f` | JSON alanlarında aramayı açar ve kapatır |
+| `f` | Alanlarda aramayı açar ve kapatır |
 | `Esc` | Filtreyi ve hariç tutulan metni temizler |
 | `l` | Sonraki en düşük seviyeye geçer, sondan sonra hepsini gösterir |
 | `↑` `↓` `PageUp` `PageDown` `Home` `End` | Kaydırır. Yukarı kaydırmak duraklatır, en alta inmek devam ettirir |
@@ -179,7 +179,7 @@ Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` do
 | `o` | Geliş sırası ile zaman sırası arasında geçer |
 | `m` | Öbür satırları gizlemeden yalnızca eşleşmeleri işaretler |
 | `w` | Alan kuralı ekler (`status=500`) |
-| `c` | Sütun yapılacak JSON alanlarını düzenler |
+| `c` | Sütun yapılacak alanları düzenler |
 | `S`, `F` | Filtreyi adla saklar, kayıtlı filtreyi açar |
 | `s` | Görünen satırları dosyaya yazar |
 | `?` | Bütün tuşlar |
@@ -198,6 +198,10 @@ Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` do
   `levelname`; mesaj için `message`, `msg`, `fields.message` alanlarına bakılır. Sayısal zaman UTC'ye
   çevrilir. pino ve bunyan'ın sayısal seviyeleri tanınır. `critical`, `alert`, `emergency` gibi ağır
   seviyeler `FATAL` sayılır. Tanınmayan seviye yazıldığı gibi gösterilir.
+- **Alanlar:** JSON satırlarının bütün üst düzey alanları ile `anahtar=değer` satırlarının (logfmt) bütün
+  çiftleri okunur. Bir satır, zaman damgasından, varsa `makine program[12]:` bölümünden ve seviye adından sonra
+  gelen her sözcüğü çiftse logfmt sayılır. Boşluklu değer çift tırnak ister (`err="bağlantı koptu"`), içinde
+  JSON kaçışları kullanılabilir. Satırın görünüşü değişmez.
 - **Filtre:** Düzenli ifadelerde de büyük küçük harf ayrımı yoktur. Bozuk ifade açılışta hata verir; ekranda
   ve pencerede neden gösterilir, son geçerli filtre kalır. İfadenin derlenmiş boyutu 4 MiB ile sınırlıdır.
 - **Pencere:** Bileşenler `gpui-component`, simgeler Lucide (ISC lisansı) setindendir. Terminal ekranıyla aynı satır deposunu ve filtreyi kullanır. Yalnızca görünen satırlar
@@ -242,7 +246,8 @@ xvfb-run -a cargo test --locked --features gui -- --include-ignored
 - `i`, `ı`, `I`, `İ` eşliği yalnızca metin filtresinde geçerlidir, düzenli ifadede değil.
 - Devam satırı girintisinden ve bilinen başlangıçlardan tanınır, bu yüzden girintisiz devam satırları ayrı kayıt
   kalır. Aynı kaynağa birden çok süreç iç içe yazıyorsa satır yanlış kayda eklenebilir.
-- Alan kuralları ve sütunlar yalnızca JSON satırlarında çalışır, `status=500` yazan düz satırlarda çalışmaz.
+- Alan kuralları ve sütunlar yalnızca JSON ve logfmt satırlarında çalışır. Çiftlerin arasında düz söz bulunan
+  satırın (`INFO istek bitti status=500`) alanları okunmaz.
 - Kalıplar yalnızca sayı, kimlik ve adres gibi değişen parçaları yok sayar, benzer anlamlı cümleleri birleştirmez.
 - Uyarı bir masaüstü bildirimi göndermez.
 - Sıkıştırılmış dosyalardan yalnızca gzip okunur, dosya bir kez okunur ve izlenmez.

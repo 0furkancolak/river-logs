@@ -29,12 +29,13 @@ pub enum DetailLine {
 pub fn arrange(entry: &LogEntry, chars_per_row: usize) -> Vec<DetailLine> {
     let chars = chars_per_row.max(MIN_CHARS);
     let mut lines = vec![DetailLine::Actions];
-    let is_message_a_field = entry.fields.iter().any(|field| field.value == entry.message());
+    let fields = entry.fields();
+    let is_message_a_field = fields.iter().any(|field| field.value == entry.message());
     if !is_message_a_field {
         lines.extend(wrap(entry.message(), chars).into_iter().map(DetailLine::Text));
     }
     lines.extend(entry.more.iter().flat_map(|text| wrap(text, chars)).map(DetailLine::Text));
-    for (number, field) in entry.fields.iter().enumerate() {
+    for (number, field) in fields.iter().enumerate() {
         let parts = wrap(&field.value, chars.saturating_sub(NAME_CHARS).max(MIN_CHARS));
         let to_line = |(index, text)| DetailLine::Field { number, text, is_first: index == 0 };
         lines.extend(parts.into_iter().enumerate().map(to_line));

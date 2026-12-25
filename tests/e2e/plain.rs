@@ -207,6 +207,22 @@ fn shows_only_lines_with_the_wanted_field_values() {
 }
 
 #[test]
+fn key_value_lines_have_fields_too() {
+    let dir = TempDir::new();
+    let log = dir.write(
+        "a.log",
+        "status=200 is fine\n\
+         level=info status=500 err=\"connection lost\"\n\
+         2026-03-04T12:00:01Z level=info route=/a status=200\n",
+    );
+    let viewer = Viewer::start(program().args(["--where", "status=200"]).arg(&log));
+    assert_eq!(viewer.next_line(), "a.log | 2026-03-04T12:00:01Z level=info route=/a status=200");
+    let args = ["--fields", "--filter", "err=connection lost"];
+    let viewer = Viewer::start(program().args(args).arg(log));
+    assert_eq!(viewer.next_line(), "a.log | level=info status=500 err=\"connection lost\"");
+}
+
+#[test]
 fn an_alert_is_written_to_the_error_output() {
     let dir = TempDir::new();
     let log = dir.write("a.log", "panic before the start\n");

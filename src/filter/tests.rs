@@ -185,8 +185,11 @@ fn choosing_a_field_rule_twice_removes_it_and_the_opposite_replaces_it() {
 fn a_time_range_is_told_apart_from_other_reasons_to_hide() {
     let time_range = Some(TimeRange { from: 1000, to: 2000 });
     let filter = filter(FilterSpec { include: "a".into(), time_range, ..FilterSpec::default() });
-    let verdict =
-        |text: &str, moment| filter.judge(&LogEntry { moment, ..LogEntry::from_line(0, text.as_bytes()) });
+    let verdict = |text: &str, moment| {
+        let mut entry = LogEntry::from_line(0, text.as_bytes());
+        entry.moment = moment;
+        filter.judge(&entry)
+    };
     assert_eq!(verdict("a", 1000), Verdict::Shown);
     assert_eq!(verdict("a", 2000), Verdict::Shown);
     assert_eq!(verdict("a", 2001), Verdict::OutsideRange);

@@ -63,7 +63,7 @@ impl MainView {
                 );
             }));
         let fields = switch("fields", ExtraIcon::Braces, spec.scope == Scope::AllFields, cx)
-            .tooltip("Search every field of JSON lines too")
+            .tooltip("Search every field too, as in status=500")
             .on_click(cx.listener(|this, _, _, cx| {
                 this.change_filter(
                     |state| state.wanted_filter.scope = state.wanted_filter.scope.toggled(),

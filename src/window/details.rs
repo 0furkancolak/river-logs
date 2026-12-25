@@ -28,8 +28,8 @@ impl MainView {
             DetailLine::Actions => self.render_actions(&entry, cx).into_any_element(),
             DetailLine::Text(text) => div().whitespace_nowrap().child(text.clone()).into_any_element(),
             DetailLine::Field { number, text, is_first } => {
-                let field = entry.fields.get(*number)?;
-                let name = is_first.then(|| field.clone());
+                let field = entry.fields().get(*number)?.clone();
+                let name = is_first.then_some(field);
                 self.render_field(*number, name, text.clone(), cx).into_any_element()
             }
         };

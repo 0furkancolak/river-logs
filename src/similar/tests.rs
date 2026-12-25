@@ -20,7 +20,11 @@ fn groups_are_counted_and_sorted_by_size() {
     let mut entries: Vec<LogEntry> = ["INFO a 1", "WARN b", "INFO a 2", "INFO a 3"]
         .iter()
         .zip(1..)
-        .map(|(line, moment)| LogEntry { moment, ..LogEntry::from_line(0, line.as_bytes()) })
+        .map(|(line, moment)| {
+            let mut entry = LogEntry::from_line(0, line.as_bytes());
+            entry.moment = moment;
+            entry
+        })
         .collect();
     entries.push(LogEntry::notice(0, "command ended"));
     let groups = group(entries.iter());

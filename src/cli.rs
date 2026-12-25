@@ -23,8 +23,8 @@ Options:
   -f, --filter <TEXT>    Show only lines that contain TEXT (case is ignored)
   -x, --exclude <TEXT>   Hide lines that contain TEXT
   -r, --regex            Read both patterns as regular expressions
-      --fields           Search both patterns in every field of JSON lines too
-  -w, --where <RULE>     Show only JSON lines with a field value: status=500 or status!=200
+      --fields           Search both patterns in every field too, as in status=500
+  -w, --where <RULE>     Show only lines with a field value: status=500 or status!=200
                          Can be repeated, values of the same field are alternatives
       --saved <NAME>     Start with a filter that was saved on the screen or in the window
   -l, --level <LEVEL>    Lowest level to show: trace, debug, info, warn, error, fatal
@@ -32,7 +32,7 @@ Options:
       --max-lines <COUNT>  Lines kept in memory by the screen [default: 10000]
       --split-lines      Keep each line of a stack trace on its own
       --sort             Sort by time stamp instead of arrival (screen and window)
-      --columns <NAMES>  Show JSON fields as columns, separated by commas (screen and window)
+      --columns <NAMES>  Show fields as columns, separated by commas (screen and window)
       --highlight <TEXT> Mark TEXT, can be repeated (screen and window)
       --alert <TEXT>     Tell when a new line contains TEXT, can be repeated
       --plain            Print lines instead of opening the screen
@@ -40,11 +40,12 @@ Options:
   -h, --help             Show this help
   -V, --version          Show the version
 
+Fields are read from JSON lines and from lines of key=value pairs.
 A FILE that was compressed with gzip is read once, from its last lines.
 
 Keys of the screen:
   q quit   Space pause or resume   / edit filter   Esc clear the filter   l next level
-  x edit exclusion   r regular expressions   f search JSON fields   ? all keys
+  x edit exclusion   r regular expressions   f search all fields   ? all keys
   Up Down PageUp PageDown Home End scroll   Left Right scroll sideways
 ";
 

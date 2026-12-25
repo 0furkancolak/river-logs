@@ -11,7 +11,7 @@ pub struct ViewOptions {
     pub max_lines: usize,
     pub order: Order,
     pub joining: Joining,
-    /// JSON fields with a column of their own.
+    /// Fields with a column of their own.
     pub columns: Vec<String>,
     pub highlighter: Highlighter,
     pub alerts: AlertWatch,

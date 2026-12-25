@@ -33,7 +33,7 @@ impl LogEntry {
         let Body::Text(text) = &self.body else {
             return false;
         };
-        let has_own_identity = self.stamp.is_some() || !self.fields.is_empty();
+        let has_own_identity = self.stamp.is_some() || !self.json_fields.is_empty();
         if has_own_identity || text.trim().is_empty() || record.is_notice() || record.is_full() {
             return false;
         }

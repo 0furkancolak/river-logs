@@ -20,10 +20,10 @@ pub const ALL_KEYS: &str = "\
 Reading    Space pause or resume   Up Down PageUp PageDown Home End scroll   Left Right sideways
            j k choose a line   Enter whole record   b bookmark   [ ] previous, next bookmark
            e E next, previous error   n N next, previous match   t timeline   o sort by time
-Filters    / text   x exclusion   l next level   r regular expressions   f search JSON fields
+Filters    / text   x exclusion   l next level   r regular expressions   f search all fields
            w field rule, again to remove   m only mark matches   g similar lines   Esc clear
            S save filter   F next saved filter
-Output     s write the shown lines to a file   c JSON fields as columns
+Output     s write the shown lines to a file   c fields as columns
            ? this page   q quit";
 
 pub enum Page {
@@ -85,11 +85,11 @@ fn detail_lines<'a>(view: &'a View, entry: &'a LogEntry) -> Vec<Line<'a>> {
     origin.extend(entry.stamp.is_none().then(|| " (estimated)".dark_gray()));
     let mut lines = vec![Line::from(origin), Line::from(entry.to_string())];
     lines.extend(entry.more.iter().map(|line| Line::from(line.as_str())));
-    for field in &entry.fields {
+    for field in entry.fields().iter() {
         let mut values = field.value.split('\n');
         let first = values.next().unwrap_or_default();
-        lines.push(Line::from(vec![format!("{} = ", field.name).cyan(), first.into()]));
-        lines.extend(values.map(Line::from));
+        lines.push(Line::from(vec![format!("{} = ", field.name).cyan(), first.to_string().into()]));
+        lines.extend(values.map(|value| Line::from(value.to_string())));
     }
     lines
 }
