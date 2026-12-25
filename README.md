@@ -4,16 +4,19 @@ Birden çok log dosyasını ve komutun çıktısını aynı anda izler, hepsini 
 
 - Kaynaklar yerel dosyalar ve `ssh host journalctl -f` gibi komutlardır.
 - JSON satırlarını tanır; zamanı, seviyeyi ve mesajı gösterir. Diğer satırlar olduğu gibi kalır.
-- Metne, düzenli ifadeye ve seviyeye göre filtreler, istenmeyen satırları gizler, duraklatır, geriye kaydırır.
+- Metne, düzenli ifadeye, seviyeye, JSON alanına ve zaman aralığına göre filtreler, istenmeyen satırları gizler.
+- Hata izi gibi çok satırlı kayıtları tek kayıtta toplar, aynı kalıptan satırları gruplar ("4.213 satır").
+- Logların zamana yayılımını çizer; hatalar arasında atlatır, satır işaretletir, filtreleri adla saklar.
+- Belirlediğiniz metni renklendirir, görüldüğünde uyarır.
 - Başka bir komutun çıktısını borudan okur (`komut | river-logs -`).
 - İsterseniz terminal yerine pencerede çalışır.
-- Log rotasyonunda ve dosya kısaltıldığında izlemeye devam eder.
+- Log rotasyonunda ve dosya kısaltıldığında izlemeye devam eder, `.gz` olmuş eski dosyayı da okur.
 - Kopan komutu 1, 2, 4 ... en çok 60 saniye arayla yeniden başlatır.
 - Terminal yoksa satırları düz metin olarak yazar.
 
-![river-logs penceresi açık temada, uydurma örnek loglarla](docs/ekran.png)
+![river-logs penceresi koyu temada, uydurma örnek loglarla](docs/ekran-koyu.png)
 
-Koyu tema: [docs/ekran-koyu.png](docs/ekran-koyu.png)
+Açık tema, her kaynak kendi şeridinde ve bir zaman aralığı seçili: [docs/ekran.png](docs/ekran.png)
 
 ## Çalıştırma
 
@@ -40,6 +43,18 @@ name = "db"
 command = ["sh", "-c", "docker logs -f db | grep --line-buffered -v healthcheck"]
 ```
 
+Aynı dosyada renklendirme ve uyarı kuralları da tanımlayabilirsiniz:
+
+```toml
+[[highlight]]
+pattern = "order-\\d+"
+regex = true
+color = "magenta"              # cyan, green, yellow, blue, red da olabilir
+
+[[alert]]
+pattern = "payment failed"
+```
+
 `grep` boruya yazarken çıktısını biriktirir; `--line-buffered` her satırı hemen göndermesini sağlar.
 
 ```sh
@@ -49,6 +64,9 @@ river-logs --plain uygulama.log | grep odeme
 kubectl logs -f pod/api | river-logs - uygulama.log
 river-logs uygulama.log --regex --filter 'timeout|refused' --exclude 'health(check|z)'
 river-logs api.log --fields --filter status=500
+river-logs api.log --where status=500 --where method!=GET --columns status,duration_ms
+river-logs uygulama.log.2.gz uygulama.log --sort
+river-logs --plain uygulama.log --alert 'out of memory'
 ```
 
 Düz çıktı şöyle görünür:
@@ -75,16 +93,25 @@ river-logs --gui --config kaynaklar.toml
 Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconfig-dev`, çalıştırmak için bir Vulkan sürücüsü
 (`mesa-vulkan-drivers`) gerekir. macOS'ta Xcode komut satırı araçları yeterli olmalıdır, ancak bu denenmedi.
 
-- Üstte arama, canlı izleme düğmesi, seviye düğmeleri, hariç tutma kutusu, düzenli ifade ve JSON alanı
-  düğmeleri bulunur. Aranan metin satırlarda işaretlenir. Seviye düğmesindeki sayı, bellekteki o seviyeden
-  satırların sayısıdır; düğme o seviyeyi ve daha ağır olanları gösterir.
-- Solda kaynaklar durumları ve bellekteki satır sayılarıyla durur. Anahtarla satırları gizlenir ve geri gelir.
-- Bir satıra tıklayınca akış duraklar ve satırın tamamı bütün JSON alanlarıyla sağda açılır. Bir alana
-  tıklayınca değeri panoya kopyalanır.
-- Dar pencerede ayrıntılar alta iner, kaynaklar gizlenir ve sol üstteki düğmeyle açılır.
-- Sürükleyerek ya da `Shift` ile tıklayarak birden çok satır seçebilirsiniz.
-- Tema sistem ayarını izler, üstteki düğmeyle değiştirilebilir. Seçim, sistem ayarı değişince ya da
-  program kapanınca unutulur.
+- **Nehir:** En üstteki şerit, logların zamana yayılımıdır. Kalınlığı o andaki satır sayısını, ortasındaki
+  kırmızı ve sarı bölüm hataları ve uyarıları gösterir. Sürükleyerek zaman aralığı seçebilir, tek tıkla aralığı
+  kaldırabilirsiniz. Üzerinde gezinince o anın sayıları yazar.
+- **Kollar:** Her kaynak renkli bir düğmedir; durumunu ve bellekteki satır sayısını taşır. Tıklayınca satırları
+  gizlenir. Yanındaki seviye düğmesi o seviyeyi ve daha ağır olanları gösterir.
+- **Şeritler:** `Ctrl-L` her kaynağı kendi sütununda akıtır. Sığmayan kaynaklar son sütunu paylaşır.
+- **Ayrıntı:** Tıklanan satır yerinde açılır: metnin tamamı, devam satırları ve bütün JSON alanları altında
+  görünür. Alanın yanındaki düğmelerle o değere eşit olanları ya da olmayanları süzebilir, alanı sütun
+  yapabilir, değeri kopyalayabilirsiniz.
+- **Kalıplar:** `Ctrl-G` yalnızca sayıları farklı olan satırları tek satırda toplar ve sayar. Tıklayınca o
+  kalıbın satırları kalır.
+- **Harita:** Sağ kenar bütün listeyi küçük gösterir: kırmızı çizgi hata, mor çizgi işaretlenmiş satırdır.
+  Tıklayınca oraya gider.
+- **Arama:** Yanındaki düğmelerle düzenli ifadeye ve JSON alanlarına geçebilir, ya da öbür satırları gizlemeden
+  yalnızca eşleşmeleri işaretletebilirsiniz.
+- Yıldız düğmesi filtreleri adla saklar, indirme düğmesi görünen satırları dosyaya yazar, saat düğmesi zaman
+  damgasına göre sıralar.
+- Pencerenin boyu, filtresi, sütunları ve seçilen tema sonraki açılışta geri gelir. Komut satırında filtre
+  verilirse o geçerli olur. Tema düğmesine hiç basılmadıysa sistem ayarı izlenir.
 
 | Tuş (macOS'ta `Ctrl` yerine `Cmd`) | İşlevi |
 | --- | --- |
@@ -93,9 +120,14 @@ Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconf
 | `Boşluk`, `Ctrl-P` | Duraklatır, yeniden basınca en yeni satıra döner |
 | `Enter` | Ayrıntıları açar ve kapatır |
 | `Ctrl-A`, `Ctrl-C` | Tüm satırları seçer, seçili satırları kopyalar |
-| `Ctrl-B` | Kaynakları gösterir ve gizler |
+| `←` `→` | Uzun satırları yana kaydırır |
+| `E`, `Shift-E` | Sonraki ve önceki hataya atlar |
+| `N`, `Shift-N` | Sonraki ve önceki eşleşmeye atlar |
+| `B` | Satırı işaretler ya da işareti kaldırır. `]` ve `[` işaretler arasında atlar |
+| `Ctrl-G`, `Ctrl-L` | Kalıplar ve şeritler |
+| `Ctrl-O`, `Ctrl-S` | Kayıtlı filtreler, dosyaya aktarma |
 | `Ctrl-F`, `Ctrl-Shift-F` | Arama ve hariç tutma kutusuna geçer |
-| `Esc` | Kutudan listeye döner, sonra ayrıntıları kapatır, sonra seçimi kaldırır |
+| `Esc` | Kutudan listeye döner, sonra kalıpları, sonra ayrıntıları kapatır, sonra seçimi kaldırır |
 | `Ctrl-W`, `Ctrl-Q` | Çıkar. Pencereyi kapatmak da programı bitirir |
 
 ### Seçenekler
@@ -109,12 +141,22 @@ Uzun seçeneklerin değerini boşlukla ya da `=` ile verebilirsiniz (`--level wa
 | `-x`, `--exclude METİN` | Metni içeren satırları gizler |
 | `-r`, `--regex` | İki metni de düzenli ifade olarak okur |
 | `--fields` | İki metni JSON satırlarının bütün alanlarında da arar. Alanlar `ad=değer` biçimindedir (`status=500`) |
+| `-w`, `--where KURAL` | JSON alanının değerine göre: `status=500` ya da `status!=200`. Yinelenebilir, aynı alanın eşitlikleri birbirinin seçeneğidir |
+| `--saved AD` | Ekranda ya da pencerede saklanmış bir filtreyle başlar |
 | `-l`, `--level SEVİYE` | En düşük seviye: `trace`, `debug`, `info`, `warn`, `error`, `fatal` |
 | `-n`, `--lines SAYI` | Başlangıçta her dosyanın sonundan gösterilecek satır sayısı, varsayılan 100 |
 | `--max-lines SAYI` | Ekranın bellekte tuttuğu satır sayısı, varsayılan 10000, en çok 100000 |
+| `--split-lines` | Hata izinin her satırını ayrı kayıt sayar |
+| `--sort` | Geliş sırası yerine zaman damgasına göre sıralar (ekran ve pencere) |
+| `--columns ADLAR` | Virgülle ayrılmış JSON alanlarını sütun yapar (ekran ve pencere) |
+| `--highlight METİN` | Metni renklendirir, yinelenebilir (ekran ve pencere) |
+| `--alert METİN` | Metni içeren yeni satırda uyarır, yinelenebilir |
 | `--plain` | Terminal olsa da düz çıktı |
 | `--gui` | Pencere açar, `gui` özelliğiyle derlenmiş olmalıdır |
 | `-` | Dosya adı yerine: stdin'i kaynak olarak okur. Adı `-` olan dosya için `./-` yazabilirsiniz |
+
+Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` dosyasında durur
+(`XDG_CONFIG_HOME` ayarlıysa onun altında).
 
 ### Terminal ekranının tuşları
 
@@ -129,6 +171,18 @@ Uzun seçeneklerin değerini boşlukla ya da `=` ile verebilirsiniz (`--level wa
 | `l` | Sonraki en düşük seviyeye geçer, sondan sonra hepsini gösterir |
 | `↑` `↓` `PageUp` `PageDown` `Home` `End` | Kaydırır. Yukarı kaydırmak duraklatır, en alta inmek devam ettirir |
 | `←` `→` | Yana kaydırır, görünen en uzun satırın sonunda durur |
+| `j` `k` | Satır seçer, `Enter` ayrıntısını açar |
+| `e` `E`, `n` `N` | Sonraki ve önceki hataya, eşleşmeye atlar |
+| `b`, `[` `]` | Satırı işaretler, işaretler arasında atlar |
+| `t` | Zaman şeridini gösterir ve gizler |
+| `g` | Aynı kalıptan satırları gruplar |
+| `o` | Geliş sırası ile zaman sırası arasında geçer |
+| `m` | Öbür satırları gizlemeden yalnızca eşleşmeleri işaretler |
+| `w` | Alan kuralı ekler (`status=500`) |
+| `c` | Sütun yapılacak JSON alanlarını düzenler |
+| `S`, `F` | Filtreyi adla saklar, kayıtlı filtreyi açar |
+| `s` | Görünen satırları dosyaya yazar |
+| `?` | Bütün tuşlar |
 | `q`, `Ctrl-C` | Çıkar |
 
 ## Nasıl çalışır
@@ -148,8 +202,14 @@ Uzun seçeneklerin değerini boşlukla ya da `=` ile verebilirsiniz (`--level wa
   ve pencerede neden gösterilir, son geçerli filtre kalır. İfadenin derlenmiş boyutu 4 MiB ile sınırlıdır.
 - **Pencere:** Bileşenler `gpui-component`, simgeler Lucide (ISC lisansı) setindendir. Terminal ekranıyla aynı satır deposunu ve filtreyi kullanır. Yalnızca görünen satırlar
   çizilir. Filtre değişince eski satırlar arka planda taranır, pencere bu sırada yanıt vermeye devam eder.
+- **Çok satırlı kayıtlar:** Girintili satırlar ile `Caused by:` gibi başlangıçlar, aynı kaynağın önceki kaydına
+  eklenir. Filtre kaydın bütününe bakar. Bir kayıt en çok 500 devam satırı ya da 256 KB tutar.
+- **Zaman:** Satırın başındaki ISO 8601, syslog ve Apache biçimleri ile `time=` alanı okunur. Zamanı
+  olmayan satır geldiği anı alır. Pencere saatleri UTC gösterir.
+- **Uyarı:** Ekran ve pencere zili çalar, en çok 10 saniyede bir. Pencere ayrıca bir şerit gösterir ve dikkat
+  ister, düz çıktı stderr'e yazar. İlk 2 saniyede okunan eski satırlar uyarmaz.
 - **Seviye filtresi:** Düz satırlarda önce `level=warn`, `lvl: error` gibi bir alan (harf büyüklüğü fark
-  etmez), sonra ilk 16 kelimede büyük harfle yazılmış seviye adı aranır. Filtre
+  etmez), sonra ilk 16 kelimede büyük harfle ya da `warn:`, `[warn]` biçiminde yazılmış seviye adı aranır. Filtre
   açıkken seviyesi bilinmeyen satırlar gizlenir. Bildirimler her zaman görünür.
 - **Temizlik:** Terminal kontrol dizileri silinir, JSON içinde `\u001b` diye gizlenenler de buna dahildir.
   Sekme dört boşluk olur. Kapanmamış bir dizinin metni görünür kalır.
@@ -174,23 +234,30 @@ xvfb-run -a cargo test --locked --features gui -- --include-ignored
 - **macOS'ta denenmedi.** Geliştirme Linux'ta yapıldı. Kod Apple Silicon hedefi için `cargo clippy` ile
   hatasız denetlendi (pencere için `cargo check`), ancak orada çalıştırılmadı. Pencere de yalnızca Linux'ta (X11, Xvfb) denendi; Mac'te
   görünümü, `Cmd` tuşları, menüsü ve kapanışı denenmedi. Wayland denenmedi.
-- Satırlar geliş sırasıyla birleşir, zaman damgasına göre sıralanmaz.
-- Terminal ekranı ve düz çıktı JSON satırlarında yalnızca zaman, seviye ve mesajı gösterir; bütün alanlar
-  pencerede görünür. İç içe nesneler tek alan olarak JSON biçiminde gösterilir. Mesaj alanı olmayan JSON
+- Satırlar varsayılan olarak geliş sırasıyla birleşir. `--sort` ve `--columns` düz çıktıda kullanılamaz.
+- Saat dilimi yazmayan zaman damgaları UTC sayılır. Yerel saatle yazan bir kaynak, öbürleriyle birlikte
+  sıralanınca ya da nehirde kaymış görünür.
+- Düz çıktı JSON satırlarında yalnızca zaman, seviye ve mesajı gösterir. İç içe nesneler tek alan olarak JSON biçiminde gösterilir. Mesaj alanı olmayan JSON
   olduğu gibi gösterilir.
 - `i`, `ı`, `I`, `İ` eşliği yalnızca metin filtresinde geçerlidir, düzenli ifadede değil.
-- Çok satırlı kayıtlar (örneğin hata izi) ayrı satırlar sayılır. Seviye filtresi açıkken devam satırları
-  gizlenir. Yanında `level` gibi bir ad olmayan küçük harfli seviyeler (`warn: ...`) tanınmaz.
+- Devam satırı girintisinden ve bilinen başlangıçlardan tanınır, bu yüzden girintisiz devam satırları ayrı kayıt
+  kalır. Aynı kaynağa birden çok süreç iç içe yazıyorsa satır yanlış kayda eklenebilir.
+- Alan kuralları ve sütunlar yalnızca JSON satırlarında çalışır, `status=500` yazan düz satırlarda çalışmaz.
+- Kalıplar yalnızca sayı, kimlik ve adres gibi değişen parçaları yok sayar, benzer anlamlı cümleleri birleştirmez.
+- Uyarı bir masaüstü bildirimi göndermez.
+- Sıkıştırılmış dosyalardan yalnızca gzip okunur, dosya bir kez okunur ve izlenmez.
 - 16 KiB'den uzun satırlar kesilir ve `…` ile işaretlenir. Kesilen JSON düz metin olarak görünür.
 - Rotasyondan 5 saniye sonra eski dosyaya yazılanlar gösterilmez.
 - Satır sonu gelmemiş son parça, satır tamamlanınca gösterilir.
 - Dosya iki okuma arasında kısaltılıp eski boyunu aşarsa kısaltma fark edilmez. 200 ms içinde art arda iki
   rotasyon olursa aradaki dosya atlanabilir.
 - Yalnızca normal dosyalar ve stdin izlenir, adlandırılmış borular desteklenmez.
-- Pencerede saat yalnızca JSON satırlarında ayrı sütundadır, düz satırlarda metnin içinde kalır. "Following"
-  durumu komutun çalıştığını ya da dosyanın okunduğunu gösterir, uzaktaki sistemin sağlığını göstermez.
-- Pencere listesinde satırların ilk 600 karakteri çizilir, sığmayan kısım ayrıntılarda görünür. Pencerede
-  yana kaydırma yoktur. Pencerenin boyu ve filtreleri sonraki açılışa taşınmaz.
+- "following" durumu komutun çalıştığını ya da dosyanın okunduğunu gösterir, uzaktaki sistemin sağlığını göstermez.
+- Pencere listesinde satırlar sarılmaz, yana kaydırılır ve en çok 600 karakteri çizilir. Ayrıntılarda satır
+  sarılır; çok uzun bir metnin ilk 40 satırı görünür, kopyalama tamamını alır. Terminal ekranında da satırlar
+  listede yana kaydırılır, ayrıntı sayfasında sarılır.
+- Seçilen zaman aralığı, saklanan filtrelere ve sonraki açılışa taşınmaz.
+- Sistemin dosya seçme penceresi yoksa görünen satırlar çalışma dizinine yazılır.
 - Linux'ta `DISPLAY` ulaşılamayan bir ekranı gösteriyorsa pencere anlaşılır bir hata yerine panik iletisiyle kapanır.
 - Duraklatılmışken de yeni satırlar toplanır. Bellek sınırı aşılınca ekrandaki en eski satırlar düşer, hepsi düşünce ekranda bir açıklama görünür;
   çok yoğun loglarda `--max-lines` değerini artırabilirsiniz.
