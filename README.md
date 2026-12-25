@@ -18,9 +18,9 @@ Birden çok log dosyasını ve komutun çıktısını aynı anda izler, hepsini 
 - Kopan komutu 1, 2, 4 ... en çok 60 saniye arayla yeniden başlatır.
 - Terminal yoksa satırları düz metin olarak yazar.
 
-![river-logs penceresi koyu temada, uydurma örnek loglarla](docs/ekran-koyu.png)
+![river-logs penceresi açık temada, uydurma örnek loglarla](docs/ekran.png)
 
-Açık tema, her kaynak kendi şeridinde ve bir zaman aralığı seçili: [docs/ekran.png](docs/ekran.png)
+Koyu tema: [docs/ekran-koyu.png](docs/ekran-koyu.png)
 
 ## Kurulum
 
@@ -113,30 +113,30 @@ river-logs --gui
 ```
 
 Kaynak verilmezse pencere log dosyası ya da TOML dosyası seçtirir. Dosya yolunu kutuya da yazabilirsiniz. Pencere
-açıkken `Ctrl-Shift-O` ya da kolların sonundaki `+` düğmesi yeni kaynak ekler.
+açıkken `Ctrl-O` ya da araç çubuğundaki "Open files" düğmesi yeni kaynak ekler.
 
 Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconfig-dev`, çalıştırmak için bir Vulkan sürücüsü
-(`mesa-vulkan-drivers`) gerekir. macOS'ta Xcode komut satırı araçları yeterli olmalıdır, ancak bu denenmedi.
+(`mesa-vulkan-drivers`) gerekir. macOS'ta Xcode ile derlendi, yalnızca komut satırı araçlarıyla derleme denenmedi.
 
-- **Nehir:** En üstteki şerit, logların zamana yayılımıdır. Kalınlığı o andaki satır sayısını, ortasındaki
-  kırmızı ve sarı bölüm hataları ve uyarıları gösterir. Sürükleyerek zaman aralığı seçebilir, tek tıkla aralığı
-  kaldırabilirsiniz. Üzerinde gezinince o anın sayıları yazar.
-- **Kollar:** Her kaynak renkli bir düğmedir; durumunu ve bellekteki satır sayısını taşır. Tıklayınca satırları
-  gizlenir. Yanındaki seviye düğmesi o seviyeyi ve daha ağır olanları gösterir.
-- **Şeritler:** `Ctrl-L` her kaynağı kendi sütununda akıtır. Sığmayan kaynaklar son sütunu paylaşır.
-- **Ayrıntı:** Tıklanan satır yerinde açılır: metnin tamamı, devam satırları ve bütün alanlar altında
-  görünür. Alanın yanındaki düğmelerle o değere eşit olanları ya da olmayanları süzebilir, alanı sütun
+- **Tablo:** Her satırın saati (UTC), seviyesi, kaynağı ve mesajı yazar. Yalnızca uyarı ve hataların seviyesi
+  renklidir. "Lines" bütün kaynakları tek tabloda, "By source" her kaynağı kendi sütununda gösterir (`Ctrl-L`).
+  Sığmayan kaynaklar son sütunu paylaşır.
+- **Zaman grafiği:** Çubuklar o andaki satır sayısıdır; en altta hatalar, üstünde uyarılar durur. Sürükleyerek
+  zaman aralığı seçebilir, tek tıkla aralığı kaldırabilirsiniz. Üzerinde gezinince o anın sayıları yazar.
+- **Yan panel:** Kaynakları gizleyip gösterebilir, en düşük seviyeyi seçebilir, istenmeyen satırların metnini
+  yazabilir, aramayı düzenli ifadeye ya da bütün alanlara genişletebilir, eşleşmeyenleri gizlemeden yalnızca
+  eşleşmeleri işaretletebilirsiniz. Filtreler burada adla saklanır. Panel `Ctrl-B` ile açılıp kapanır, dar
+  pencerede kapalı başlar.
+- **Ayrıntı:** Tıklanan satırın bütün metni, devam satırları ve alanları listenin altındaki panelde görünür.
+  Alanın üzerine gelince çıkan düğmelerle o değere eşit olanları ya da olmayanları süzebilir, alanı sütun
   yapabilir, değeri kopyalayabilirsiniz.
-- **Kalıplar:** `Ctrl-G` yalnızca sayıları farklı olan satırları tek satırda toplar ve sayar. Tıklayınca o
-  kalıbın satırları kalır.
-- **Harita:** Sağ kenar bütün listeyi küçük gösterir: kırmızı çizgi hata, mor çizgi işaretlenmiş satırdır.
+- **Gruplar:** "Groups" (`Ctrl-G`) yalnızca sayıları farklı olan satırları tek satırda toplar ve sayar. Tıklayınca o
+  grubun satırları kalır.
+- **Kaydırma çubuğu:** Bütün listeyi küçük gösterir: kırmızı çizgi hata, mavi çizgi işaretlenmiş satırdır.
   Tıklayınca oraya gider.
-- **Arama:** Yanındaki düğmelerle düzenli ifadeye ve bütün alanlara geçebilir, ya da öbür satırları gizlemeden
-  yalnızca eşleşmeleri işaretletebilirsiniz.
-- Yıldız düğmesi filtreleri adla saklar, indirme düğmesi görünen satırları dosyaya yazar, saat düğmesi zaman
-  damgasına göre sıralar.
-- Pencerenin boyu, filtresi, sütunları ve seçilen tema sonraki açılışta geri gelir. Komut satırında filtre
-  verilirse o geçerli olur. Tema düğmesine hiç basılmadıysa sistem ayarı izlenir.
+- Sağ üstteki menüde dosyaya yazma, zaman damgasına göre sıralama ve görünüm (sistem, açık, koyu) bulunur.
+- Pencerenin boyu, filtresi, sütunları ve seçilen görünüm sonraki açılışta geri gelir. Komut satırında filtre
+  verilirse o geçerli olur. Görünüm seçilmediyse sistem ayarı izlenir.
 
 | Tuş (macOS'ta `Ctrl` yerine `Cmd`) | İşlevi |
 | --- | --- |
@@ -149,11 +149,13 @@ Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconf
 | `E`, `Shift-E` | Sonraki ve önceki hataya atlar |
 | `N`, `Shift-N` | Sonraki ve önceki eşleşmeye atlar |
 | `B` | Satırı işaretler ya da işareti kaldırır. `]` ve `[` işaretler arasında atlar |
-| `Ctrl-G`, `Ctrl-L` | Kalıplar ve şeritler |
-| `Ctrl-Shift-O` | Dosya açar |
-| `Ctrl-O`, `Ctrl-S` | Kayıtlı filtreler, dosyaya aktarma |
+| `Ctrl-G`, `Ctrl-L` | Gruplar, kaynak başına bir sütun |
+| `Ctrl-Shift-T` | Geliş sırası ile zaman sırası arasında geçer |
+| `Ctrl-O`, `Ctrl-S` | Dosya açar, görünen satırları dosyaya yazar |
+| `Ctrl-Shift-O` | Kayıtlı filtrelere geçer |
+| `Ctrl-B`, `Ctrl-T` | Yan panel, görünüm |
 | `Ctrl-F`, `Ctrl-Shift-F` | Arama ve hariç tutma kutusuna geçer |
-| `Esc` | Kutudan listeye döner, sonra kalıpları, sonra ayrıntıları kapatır, sonra seçimi kaldırır |
+| `Esc` | Kutudan listeye döner, sonra grupları, sonra ayrıntıları kapatır, sonra seçimi kaldırır |
 | `Ctrl-W`, `Ctrl-Q` | Çıkar. Pencereyi kapatmak da programı bitirir |
 
 ### Seçenekler
@@ -238,7 +240,7 @@ Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` do
   eklenir. Filtre kaydın bütününe bakar. Bir kayıt en çok 500 devam satırı ya da 256 KB tutar.
 - **Zaman:** Satırın başındaki ISO 8601, syslog ve Apache biçimleri ile `time=` alanı okunur. Zamanı
   olmayan satır geldiği anı alır. Pencere saatleri UTC gösterir.
-- **Uyarı:** Ekran ve pencere zili çalar, en çok 10 saniyede bir. Pencere ayrıca bir şerit gösterir ve dikkat
+- **Uyarı:** Ekran ve pencere zili çalar, en çok 10 saniyede bir. Pencere ayrıca listenin üstünde bir satır gösterir ve dikkat
   ister, düz çıktı stderr'e yazar. İlk 2 saniyede okunan eski satırlar uyarmaz.
 - **Seviye filtresi:** Düz satırlarda önce `level=warn`, `lvl: error` gibi bir alan (harf büyüklüğü fark
   etmez), sonra ilk 16 kelimede büyük harfle ya da `warn:`, `[warn]` biçiminde yazılmış seviye adı aranır. Filtre
@@ -263,13 +265,16 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
 
 ## Sınırlar
 
-- **macOS'ta denenmedi.** Geliştirme Linux'ta yapıldı. Kod Apple Silicon hedefi için `cargo clippy` ile
-  hatasız denetlendi (pencere için `cargo check`), ancak orada çalıştırılmadı. Pencere de yalnızca Linux'ta (X11, Xvfb) denendi; Mac'te
-  görünümü, `Cmd` tuşları, menüsü, dosya seçme penceresi ve kapanışı denenmedi. `river-logs.app` da Mac'te
-  üretilip açılmadı; çift tıklamayla açılış Linux'ta aynı klasör yapısıyla denendi. Wayland denenmedi.
+- macOS 27.3'te (Apple M4) denenenler: büyüyen, kısalan, adı değişen ve silinen dosyalar, stdin, 400 MB'lık bir dosya,
+  terminal ekranı, terminalin kapanması, `Ctrl+C` ve pencere (açık ve koyu görünüm, `Cmd` tuşları, menü, dosyaya
+  yazma, kapanış). Denenmeyenler: sistemin penceresinden dosya seçip açmak (pencere açılıyor, yolu yazarak açmak
+  denendi), ayrıntıdaki alan düğmeleri, `ssh` kaynakları, VoiceOver, Intel işlemcili Mac
+  ve `river-logs.app` paketi.
+- Pencerenin bugünkü hâli Linux'ta henüz çalıştırılmadı, yalnızca önceki hâli X11 (Xvfb) üzerinde denendi. Wayland
+  hiç denenmedi.
 - Satırlar varsayılan olarak geliş sırasıyla birleşir. `--sort` ve `--columns` düz çıktıda kullanılamaz.
 - Saat dilimi yazmayan zaman damgaları UTC sayılır. Yerel saatle yazan bir kaynak, öbürleriyle birlikte
-  sıralanınca ya da nehirde kaymış görünür.
+  sıralanınca ya da zaman grafiğinde kaymış görünür.
 - Düz çıktı JSON satırlarında yalnızca zaman, seviye ve mesajı gösterir. İç içe nesneler tek alan olarak JSON biçiminde gösterilir. Mesaj alanı olmayan JSON
   olduğu gibi gösterilir.
 - `i`, `ı`, `I`, `İ` eşliği yalnızca metin filtresinde geçerlidir, düzenli ifadede değil.
@@ -288,7 +293,8 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
 - Yalnızca normal dosyalar ve stdin izlenir, adlandırılmış borular desteklenmez.
 - "following" durumu komutun çalıştığını ya da dosyanın okunduğunu gösterir, uzaktaki sistemin sağlığını göstermez.
 - Pencere listesinde satırlar sarılmaz, yana kaydırılır ve en çok 600 karakteri çizilir. Ayrıntılarda satır
-  sarılır; çok uzun bir metnin ilk 40 satırı görünür, kopyalama tamamını alır. Terminal ekranında da satırlar
+  sarılır; çok uzun bir metnin ilk 200 satırı ya da 8000 karakteri ve ilk 100 alan görünür, kopyalama metnin
+  tamamını alır. Terminal ekranında da satırlar
   listede yana kaydırılır, ayrıntı sayfasında sarılır.
 - Seçilen zaman aralığı, saklanan filtrelere ve sonraki açılışa taşınmaz.
 - Sistemin dosya seçme penceresi yoksa görünen satırlar çalışma dizinine yazılır, açılacak dosyanın yolu kutuya
@@ -296,7 +302,8 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
 - Pencereden açılan dosyalar sonraki açılışta hatırlanmaz. Açık bir kaynak listeden çıkarılamaz, gizlenebilir.
 - Dosyayı uygulama simgesine sürüklemek desteklenmez.
 - Pencereye kaynak eklenince uyarılar 2 saniye susar, çünkü o sırada dosyanın eski satırları okunur.
-- Linux'ta `DISPLAY` ulaşılamayan bir ekranı gösteriyorsa pencere anlaşılır bir hata yerine panik iletisiyle kapanır.
+- Linux'ta `DISPLAY` ulaşılamayan bir ekranı gösteriyorsa anlaşılır bir hata yazılması beklenir. Bu kısım Mac'te
+  yazıldı, Linux'ta henüz çalıştırılmadı.
 - Duraklatılmışken de yeni satırlar toplanır. Bellek sınırı aşılınca ekrandaki en eski satırlar düşer, hepsi düşünce ekranda bir açıklama görünür;
   çok yoğun loglarda `--max-lines` değerini artırabilirsiniz.
 - Komutlar terminale erişemez, bu yüzden `ssh` parola soramaz. Anahtarla giriş gerekir.

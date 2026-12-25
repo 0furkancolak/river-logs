@@ -5,7 +5,7 @@
 İlk sürüm.
 
 - Yerel dosyaları, komutları ve stdin'i aynı anda izler; rotasyonu ve kopan komutu takip eder, `.gz` dosyalarını okur.
-- Terminal ekranı, düz çıktı ve `gui` özelliğiyle pencere.
+- Terminal ekranı, düz çıktı ve `gui` özelliğiyle pencere: log tablosu, zaman grafiği, yan panel, satır ayrıntısı.
 - Metin, düzenli ifade, seviye, alan değeri ve zaman aralığı filtreleri; kayıtlı filtreler.
 - JSON ve `anahtar=değer` alanları, sütunlar, çok satırlı kayıtlar, benzer satırları gruplama.
 - Renklendirme ve uyarı kuralları, işaretler, dosyaya aktarma.

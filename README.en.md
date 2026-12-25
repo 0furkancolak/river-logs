@@ -6,7 +6,9 @@
 
 Follows several log files and commands at once and merges them into one stream, in the terminal or in a window.
 
-![The river-logs window with invented sample logs](docs/ekran-koyu.png)
+![The river-logs window with invented sample logs](docs/ekran.png)
+
+Dark appearance: [docs/ekran-koyu.png](docs/ekran-koyu.png)
 
 - Sources are local files, the standard input and commands such as `ssh host journalctl -f`.
 - Reads JSON lines and `key=value` pairs; filters by text, regular expression, level, field value and time range.
@@ -64,8 +66,10 @@ pattern = "payment failed"
 
 ## Limits
 
-- **Never run on macOS so far.** The code is only checked for that target. On Linux the window was tried on X11,
-  not on Wayland.
+- Tried on macOS 27.3 (Apple M4): following files, the standard input, the terminal screen and the window. Not tried
+  there: choosing a file in the system dialog (it opens, and opening a typed path works), the buttons beside the
+  fields of a line, `ssh` sources, VoiceOver, Intel Macs and the packaged app. On Linux the present window has not been run yet, only its
+  predecessor on X11. Wayland was never tried.
 - The interface is in English, the detailed documentation is in Turkish.
 - Time stamps without a time zone count as UTC.
 - Commands have no terminal, so `ssh` cannot ask for a password.
