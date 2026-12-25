@@ -27,6 +27,9 @@ fn program_in_bundle(name: &str) -> (Bundle, Command) {
     let program = directory.join("river-logs");
     // A copy could still be open for writing in a process that another test has just forked.
     fs::hard_link(env!("CARGO_BIN_EXE_river-logs"), &program).unwrap();
+    // macOS checks a new program at its first start for about two seconds. A signal in that time ends
+    // it before it can handle signals.
+    assert!(Command::new(&program).arg("--version").output().unwrap().status.success());
     let mut command = Command::new(program);
     command.current_dir("/").env("PATH", "/usr/bin:/bin").stdin(Stdio::null());
     (bundle, command)
