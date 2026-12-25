@@ -3,20 +3,30 @@
 use std::path::PathBuf;
 
 use gpui::prelude::*;
-use gpui::{Context, FontWeight, PathPromptOptions, Window, div, px, svg};
-use gpui_component::button::{Button, ButtonVariants};
+use gpui::{App, Context, Div, FontWeight, PathPromptOptions, Pixels, Window, div, px};
+use gpui_component::button::ButtonVariants;
 use gpui_component::input::Input;
-use gpui_component::{IconName, Sizable};
+use gpui_component::{ActiveTheme, IconName};
 
+use super::OpenFiles;
 use super::main_view::{KEY_CONTEXT, MainView};
-use super::theme::{BODY_SIZE, Palette, SECTION_SIZE};
-use super::{OpenFiles, icons};
+use super::theme::{CONTROL_HEIGHT, Palette};
+use super::widgets::{text_button, title};
 use crate::config::{self, Config};
 use crate::rules::{AlertWatch, Highlighter};
 
-const PAGE_WIDTH: f32 = 420.0;
-const LOGO_SIZE: f32 = 72.0;
-const PATH_WIDTH: f32 = 360.0;
+const PAGE_WIDTH: Pixels = px(520.0);
+const COMMAND_WIDTH: Pixels = px(296.0);
+/// Lower windows would cut off the title of the page.
+const MIN_HEIGHT_WITH_EXAMPLES: Pixels = px(480.0);
+const PURPOSE: &str = "river-logs follows several log files and commands at once and shows their lines in one \
+    table. You can filter them by text, level, source and time. The files are only read. A TOML file can \
+    define commands as sources, such as journalctl on another computer.";
+const EXAMPLES: [(&str, &str); 3] = [
+    ("river-logs --gui app.log api.log", "Open files in this window"),
+    ("docker logs -f db | river-logs --gui -", "Read what a command prints"),
+    ("river-logs app.log", "Follow a file inside the terminal"),
+];
 
 impl MainView {
     /// Asks for files. Without the dialog of the system, which Linux may lack, a path is typed.
@@ -77,32 +87,38 @@ impl MainView {
     }
 
     /// Fills the window while there is no source at all.
-    pub fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub fn render_start(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let palette = Palette::of(cx);
-        let choose = Button::new("choose-files")
+        let choose = text_button("choose-files", "Choose files")
             .primary()
-            .icon(IconName::FileText)
-            .label("Choose files")
+            .icon(IconName::FolderOpen)
             .tooltip_with_action("Open log files or a TOML file", &OpenFiles, Some(KEY_CONTEXT))
             .on_click(cx.listener(|this, _, window, cx| this.choose_files(window, cx)));
-        let text = "Choose log files, or a TOML file that defines sources such as an ssh command.";
+        let column = div()
+            .w_full()
+            .max_w(PAGE_WIDTH)
+            .flex()
+            .flex_col()
+            .gap(px(16.0))
+            .child(title("Which logs do you want to follow?"))
+            .child(div().text_color(palette.muted).child(PURPOSE))
+            .children(self.feedback.clone().map(|problem| div().text_color(palette.error).child(problem)))
+            .child(div().flex().child(choose))
+            .child(self.render_path_input(cx))
+            .when(window.viewport_size().height >= MIN_HEIGHT_WITH_EXAMPLES, |column| {
+                column.child(render_examples(cx))
+            });
         div()
             .id("start")
             .track_focus(&self.list_focus)
             .flex_1()
             .min_h_0()
-            .p_4()
+            .p(px(16.0))
             .flex()
-            .flex_col()
             .items_center()
             .justify_center()
-            .gap_3()
-            .text_size(BODY_SIZE)
-            .child(svg().path(icons::LOGO).size(px(LOGO_SIZE)).text_color(palette.accent))
-            .child(div().text_size(SECTION_SIZE).font_weight(FontWeight::SEMIBOLD).child("Open a log"))
-            .child(div().max_w(px(PAGE_WIDTH)).text_center().text_color(palette.muted).child(text))
-            .child(choose)
-            .child(self.render_path_input(cx))
+            .bg(palette.panel)
+            .child(column)
     }
 
     /// A row for a path, for systems without a file dialog.
@@ -111,9 +127,8 @@ impl MainView {
         self.asks_for_path.then(|| {
             div()
                 .flex_none()
-                .px_3()
-                .py_2()
-                .bg(palette.surface)
+                .px(px(12.0))
+                .py(px(8.0))
                 .border_b_1()
                 .border_color(palette.border)
                 .child(self.render_path_input(cx))
@@ -121,18 +136,43 @@ impl MainView {
     }
 
     fn render_path_input(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let open = Button::new("open-path")
-            .label("Open")
-            .small()
-            .outline()
+        let open = text_button("open-path", "Open")
             .on_click(cx.listener(|this, _, window, cx| this.open_typed_path(window, cx)));
         div()
             .flex()
             .items_center()
-            .gap_2()
-            .child(div().w(px(PATH_WIDTH)).child(Input::new(&self.path_input).small()))
+            .gap(px(8.0))
+            .child(div().flex_1().min_w_0().child(Input::new(&self.path_input).h(CONTROL_HEIGHT)))
             .child(open)
     }
+}
+
+/// What the terminal offers in addition, each with its command.
+fn render_examples(cx: &App) -> Div {
+    let palette = Palette::of(cx);
+    let rows = EXAMPLES.map(|(command, purpose)| {
+        let command = div()
+            .flex_none()
+            .w(COMMAND_WIDTH)
+            .truncate()
+            .font_family(cx.theme().mono_font_family.clone())
+            .text_size(cx.theme().mono_font_size)
+            .child(command);
+        div()
+            .h(px(32.0))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .border_t_1()
+            .border_color(palette.border)
+            .child(command)
+            .child(div().min_w_0().truncate().text_color(palette.muted).child(purpose))
+    });
+    div()
+        .flex()
+        .flex_col()
+        .child(div().pb(px(8.0)).font_weight(FontWeight::SEMIBOLD).child("From a terminal you can also use"))
+        .children(rows)
 }
 
 /// Shells replace a leading `~/`, here nobody else does.

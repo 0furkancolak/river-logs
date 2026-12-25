@@ -8,9 +8,10 @@ use gpui::{Window, actions, div, uniform_list};
 use gpui_component::ActiveTheme;
 
 use super::TogglePause;
+use super::keys::command_key;
 use super::log_row::ROW_HEIGHT;
 use super::main_view::{MainView, WindowWidth};
-use super::state::{Row, Select};
+use super::state::Select;
 use crate::store::{Direction, Target};
 
 /// Kept free when the window is too low for everything.
@@ -87,7 +88,7 @@ impl MainView {
             .min_h_0()
             .flex()
             .flex_col()
-            .children(self.render_heading(width, window, cx))
+            .child(self.render_heading(width, window, cx))
             .child(div().flex_1().min_h_0().flex().child(list).child(self.render_map(cx)))
     }
 
@@ -100,7 +101,8 @@ impl MainView {
         let lanes = self.lanes(window);
         let build =
             cx.processor(move |this, rows, _: &mut Window, cx| this.render_rows(rows, width, &lanes, cx));
-        let rows = uniform_list("log", self.state.row_count(), build).track_scroll(&self.scroll).size_full();
+        let rows =
+            uniform_list("log", self.state.store.shown_len(), build).track_scroll(&self.scroll).size_full();
         let area = div()
             .id("log-area")
             .key_context(KEY_CONTEXT)
@@ -123,19 +125,11 @@ impl MainView {
         lanes: &[usize],
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let mut elements = Vec::new();
-        for number in rows {
-            elements.extend(match self.state.row(number) {
-                Row::Entry(index) => self.render_entry(number, index, width, lanes, cx),
-                Row::Detail(line) => self.render_detail(number, line, cx),
-            });
-        }
-        elements
+        rows.filter_map(|index| self.render_entry(index, width, lanes, cx)).collect()
     }
 
     fn render_entry(
         &self,
-        number: usize,
         index: usize,
         width: WindowWidth,
         lanes: &[usize],
@@ -143,52 +137,45 @@ impl MainView {
     ) -> Option<AnyElement> {
         let position = self.state.store.shown_position(index)?;
         let entry = self.state.store.get(position.sequence)?;
-        let row = self.render_row(number, position, entry, width, lanes, cx);
+        let row = self.render_row(index, position, entry, width, lanes, cx);
         let row = row
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     this.list_focus.focus(window, cx);
-                    this.press_row(number, index, Select::from_shift(event.modifiers.shift), cx);
+                    this.press_row(index, Select::from_shift(event.modifiers.shift), cx);
                 }),
             )
             .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
                 if event.pressed_button == Some(MouseButton::Left) {
-                    this.drag_over_row(number, index, cx);
+                    this.drag_over_row(index, cx);
                 }
             }));
         Some(row.into_any_element())
     }
 
-    /// Chooses a record and opens its details in place. Pressing it again closes them.
-    fn press_row(&mut self, number: usize, index: usize, mode: Select, cx: &mut Context<Self>) {
+    /// Chooses a record and shows its details. Pressing it again closes them.
+    fn press_row(&mut self, index: usize, mode: Select, cx: &mut Context<Self>) {
         let is_open = self.state.is_open(index);
-        self.keep_row_in_place(number, |this| {
-            this.state.select(index, mode);
-            this.state.shows_details = !is_open && mode == Select::Replace;
-            this.arrange_details();
-        });
+        self.state.select(index, mode);
+        self.state.shows_details = !is_open && mode == Select::Replace;
         self.reveal(index);
         self.feedback = None;
         cx.notify();
     }
 
-    /// Several records have no details, and rows that open would move away under the mouse.
-    fn drag_over_row(&mut self, number: usize, index: usize, cx: &mut Context<Self>) {
+    /// Several records have no details.
+    fn drag_over_row(&mut self, index: usize, cx: &mut Context<Self>) {
         if self.state.is_head(index) {
             return;
         }
-        self.keep_row_in_place(number, |this| {
-            this.state.shows_details = false;
-            this.state.select(index, Select::Extend);
-            this.arrange_details();
-        });
+        self.state.shows_details = false;
+        self.state.select(index, Select::Extend);
         cx.notify();
     }
 
     fn move_by(&mut self, direction: Direction, count: usize, mode: Select, cx: &mut Context<Self>) {
         if let Some(index) = self.state.move_selection(direction, count, mode) {
-            self.arrange_details();
             self.reveal(index);
             self.feedback = None;
             cx.notify();
@@ -200,7 +187,6 @@ impl MainView {
         self.feedback = None;
         match self.state.jump(target, direction) {
             Some(index) => {
-                self.arrange_details();
                 self.reveal(index);
             }
             None => self.feedback = Some("Nothing further in this direction".into()),
@@ -225,7 +211,7 @@ impl MainView {
         let count = self.state.selected_count();
         if count > 0 {
             let text = self.state.selected_text();
-            self.copy(text, format!("Copied records: {count}"), cx);
+            self.copy(text, format!("Copied lines: {count}"), cx);
         }
     }
 

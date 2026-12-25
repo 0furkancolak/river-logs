@@ -61,6 +61,11 @@ impl Bar {
     pub fn total(self) -> usize {
         self.0.iter().sum()
     }
+
+    #[cfg(feature = "gui")]
+    pub fn plus(self, other: Self) -> Self {
+        Self(std::array::from_fn(|severity| self.0[severity] + other.0[severity]))
+    }
 }
 
 /// Bars of equal length without gaps between them.
@@ -114,9 +119,13 @@ impl Timeline {
         ((moment - self.start) as f64 / length).clamp(0.0, 1.0) as f32
     }
 
-    pub fn bar_at(&self, share: f32) -> Option<(Millis, Bar)> {
+    pub fn index_at(&self, share: f32) -> Option<usize> {
         let index = usize::try_from((self.moment_at(share) - self.start) / self.step).ok()?;
-        let index = index.min(self.bars.len() - 1);
+        Some(index.min(self.bars.len() - 1))
+    }
+
+    pub fn bar_at(&self, share: f32) -> Option<(Millis, Bar)> {
+        let index = self.index_at(share)?;
         Some((self.start + self.step * index as Millis, self.bars[index]))
     }
 }

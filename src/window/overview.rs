@@ -1,4 +1,4 @@
-//! The two pictures of all shown records at once: the river of time and the map of errors.
+//! The two pictures of all shown records at once: the histogram and the map of errors.
 
 use crate::entry::Level;
 use crate::entry::timestamp::{HOUR, MINUTE, Millis};
@@ -11,7 +11,7 @@ mod tests;
 /// The map has this many places, however many records there are.
 pub const MAP_PLACES: usize = 240;
 
-/// How much of the newest time the river covers.
+/// How much of the newest time the histogram covers.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Span {
     #[default]
@@ -27,9 +27,9 @@ impl Span {
     pub fn label(self) -> &'static str {
         match self {
             Self::All => "All",
-            Self::Hour => "1h",
-            Self::QuarterHour => "15m",
-            Self::Minutes => "3m",
+            Self::Hour => "1 h",
+            Self::QuarterHour => "15 min",
+            Self::Minutes => "3 min",
         }
     }
 

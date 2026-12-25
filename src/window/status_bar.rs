@@ -2,47 +2,36 @@
 
 use gpui::prelude::*;
 use gpui::{Context, div, px};
-use gpui_component::button::{Button, ButtonVariants};
-use gpui_component::{Icon, IconName, Sizable};
-use gpui_kit_assets::IconName as ExtraIcon;
+use gpui_component::IconName;
 
 use super::main_view::MainView;
 use super::text;
-use super::theme::{Palette, SMALL_SIZE};
+use super::theme::{CONTROL_HEIGHT, Palette, SMALL_SIZE};
+use super::widgets::small_icon_button;
 use crate::store::{Direction, Target};
 
 impl MainView {
     pub fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let palette = Palette::of(cx);
-        let (state_color, state) =
-            if self.state.is_paused() { (palette.warning, "Paused") } else { (palette.success, "Live") };
         let selected = match self.state.selected_count() {
             0 | 1 => None,
             selected => Some(format!("{} selected", text::count(selected))),
         };
         div()
             .flex_none()
-            .h(px(32.0))
-            .px_3()
+            .h(CONTROL_HEIGHT)
+            .pl(px(12.0))
+            .pr(px(8.0))
             .flex()
             .items_center()
-            .gap_4()
+            .gap(px(16.0))
             .overflow_hidden()
             .whitespace_nowrap()
-            .bg(palette.surface)
+            .bg(palette.window)
             .border_t_1()
             .border_color(palette.border)
             .text_size(SMALL_SIZE)
             .text_color(palette.muted)
-            .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(div().size(px(8.0)).rounded_full().bg(state_color))
-                    .child(state),
-            )
             .child(div().flex_none().child(self.describe_size()))
             .children(selected)
             .child(
@@ -65,37 +54,16 @@ impl MainView {
 
 /// A pair of buttons for the previous and the next target.
 fn jump_buttons(target: Target, cx: &mut Context<MainView>) -> impl IntoElement + use<> {
-    let palette = Palette::of(cx);
-    let (name, icon, previous_hint, next_hint) = match target {
-        Target::Error => (
-            "error",
-            Icon::new(IconName::CircleAlert).text_color(palette.error),
-            "Previous error (Shift-E)",
-            "Next error (E)",
-        ),
-        Target::Match => (
-            "match",
-            Icon::new(IconName::Search).text_color(palette.warning),
-            "Previous match (Shift-N)",
-            "Next match (N)",
-        ),
-        Target::Bookmark => (
-            "bookmark",
-            Icon::new(ExtraIcon::Bookmark).text_color(palette.own),
-            "Previous bookmark ([)",
-            "Next bookmark (])",
-        ),
+    let (name, previous_hint, next_hint) = match target {
+        Target::Error => ("Errors", "Previous error (Shift-E)", "Next error (E)"),
+        Target::Match => ("Matches", "Previous match (Shift-N)", "Next match (N)"),
+        Target::Bookmark => ("Bookmarks", "Previous bookmark ([)", "Next bookmark (])"),
     };
     let button = |direction, icon: IconName, hint: &'static str, cx: &mut Context<MainView>| {
-        Button::new(format!("{name}-{direction:?}"))
-            .icon(icon)
-            .xsmall()
-            .ghost()
-            .accessibility_label(hint)
-            .tooltip(hint)
+        small_icon_button(format!("{name}-{direction:?}"), icon, hint)
             .on_click(cx.listener(move |this, _, _, cx| this.jump(target, direction, cx)))
     };
     let previous = button(Direction::Older, IconName::ChevronUp, previous_hint, cx);
     let next = button(Direction::Newer, IconName::ChevronDown, next_hint, cx);
-    div().flex_none().flex().items_center().child(icon.xsmall()).child(previous).child(next)
+    div().flex_none().flex().items_center().child(div().pr(px(4.0)).child(name)).child(previous).child(next)
 }

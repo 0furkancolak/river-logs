@@ -11,14 +11,10 @@ use crate::store::{Direction, LogStore, Position, Pushed, Sequence, Target};
 use crate::view_options::ViewOptions;
 
 mod counts;
-mod rows;
 #[cfg(test)]
 mod tests;
 
 pub use counts::Counts;
-pub use rows::Row;
-
-use super::detail_lines::{self, DetailLine};
 
 pub struct WindowState {
     pub store: LogStore,
@@ -36,8 +32,6 @@ pub struct WindowState {
     selection: Option<Selection>,
     is_paused: bool,
     pub shows_details: bool,
-    /// The opened details, one element for each row they take below their record.
-    detail_lines: Vec<DetailLine>,
 }
 
 /// The lines that an alert is about, until the user dismisses them.
@@ -84,7 +78,6 @@ impl WindowState {
             selection: None,
             is_paused: false,
             shows_details: false,
-            detail_lines: Vec::new(),
         }
     }
 
@@ -274,14 +267,9 @@ impl WindowState {
         self.store.get(head.sequence)
     }
 
-    /// Breaks the details into rows of `chars_per_row`.
-    pub fn arrange_details(&mut self, chars_per_row: usize) {
-        self.detail_lines =
-            self.detailed_entry().map_or_else(Vec::new, |entry| detail_lines::arrange(entry, chars_per_row));
-    }
-
-    pub fn detail_line(&self, number: usize) -> Option<&DetailLine> {
-        self.detail_lines.get(number)
+    /// The index of the record chosen last, while the filter shows it.
+    pub fn shown_head(&self) -> Option<usize> {
+        self.head_index().filter(|index| self.is_head(*index))
     }
 
     fn selected_range(&self) -> Option<(Position, Position)> {

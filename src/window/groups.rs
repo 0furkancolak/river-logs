@@ -7,11 +7,12 @@ use gpui_component::ActiveTheme;
 use super::log_row::ROW_HEIGHT;
 use super::main_view::MainView;
 use super::text;
-use super::theme::{Palette, SMALL_SIZE};
+use super::theme::{CONTROL_HEIGHT, Palette, SMALL_SIZE};
 use crate::similar::{self, Group};
 use crate::timeline::Severity;
 
-const COUNT_WIDTH: f32 = 160.0;
+const SHARE_WIDTH: f32 = 96.0;
+const COUNT_WIDTH: f32 = 56.0;
 const LEVEL_WIDTH: f32 = 48.0;
 const TIME_WIDTH: f32 = 96.0;
 
@@ -66,17 +67,7 @@ impl MainView {
             .min_h_0()
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .flex_none()
-                    .px_3()
-                    .py_2()
-                    .flex()
-                    .gap_4()
-                    .text_size(SMALL_SIZE)
-                    .child(title)
-                    .child(div().text_color(palette.muted).child("Click one to see only its lines")),
-            )
+            .child(render_heading(title, &palette))
             .child(
                 div()
                     .flex_1()
@@ -102,6 +93,26 @@ impl MainView {
     }
 }
 
+/// The same widths and gaps as in the rows keep the titles above their columns.
+fn render_heading(title: String, palette: &Palette) -> gpui::Div {
+    div()
+        .flex_none()
+        .h(CONTROL_HEIGHT)
+        .px(px(12.0))
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .bg(palette.window)
+        .border_b_1()
+        .border_color(palette.border)
+        .text_size(SMALL_SIZE)
+        .text_color(palette.muted)
+        .child(div().flex_none().w(px(SHARE_WIDTH + COUNT_WIDTH) + px(12.0)).child("Lines"))
+        .child(div().flex_none().w(px(LEVEL_WIDTH)).child("Level"))
+        .child(div().flex_1().min_w_0().truncate().child(title))
+        .child(div().flex_none().w(px(TIME_WIDTH)).text_right().child("Latest, UTC"))
+}
+
 fn render_group(
     index: usize,
     group: &Group,
@@ -112,37 +123,35 @@ fn render_group(
     let color = palette.severity(Severity::of(group.worst_level));
     let template = group.template.clone();
     let share = group.count as f32 / largest as f32;
-    let count = div()
+    let bar = div()
         .flex_none()
-        .w(px(COUNT_WIDTH))
-        .h(px(16.0))
-        .relative()
-        .child(
-            div().absolute().right_0().h_full().w(relative(share)).rounded(px(3.0)).bg(color.opacity(0.28)),
-        )
-        .child(div().absolute().right_2().line_height(px(16.0)).child(text::count(group.count)));
+        .w(px(SHARE_WIDTH))
+        .h(px(4.0))
+        .bg(palette.border)
+        .child(div().h_full().min_w(px(1.0)).w(relative(share)).bg(color));
+    let count = div().flex_none().w(px(COUNT_WIDTH)).text_right().child(text::count(group.count));
     div()
         .id(("group", index))
         .h(ROW_HEIGHT)
         .w_full()
-        .px_3()
+        .px(px(12.0))
         .flex()
         .items_center()
-        .gap_3()
+        .gap(px(12.0))
         .whitespace_nowrap()
         .cursor_pointer()
-        .hover(|row| row.bg(palette.muted.opacity(0.10)))
+        .hover(|row| row.bg(palette.hover))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.groups = None;
             this.change_filter(|state| state.wanted_filter.template = Some(template.clone()), cx);
         }))
+        .child(bar)
         .child(count)
         .child(
             div()
                 .flex_none()
                 .w(px(LEVEL_WIDTH))
-                .text_size(px(11.0))
-                .text_color(color)
+                .text_color(group.worst_level.map_or(palette.muted, |level| palette.level(level)))
                 .children(group.worst_level.map(|level| level.label())),
         )
         .child(div().flex_1().min_w_0().truncate().child(similar::title_of(&group.template).to_string()))

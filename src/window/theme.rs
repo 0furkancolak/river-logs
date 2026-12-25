@@ -8,34 +8,47 @@ use crate::rules::MarkColor;
 use crate::sources::SourceState;
 use crate::timeline::Severity;
 
-pub const SECTION_SIZE: Pixels = px(14.0);
+#[cfg(test)]
+mod tests;
+
+pub const TITLE_SIZE: Pixels = px(15.0);
 pub const BODY_SIZE: Pixels = px(13.0);
 pub const SMALL_SIZE: Pixels = px(12.0);
-const CONTROL_RADIUS: Pixels = px(6.0);
-const CARD_RADIUS: Pixels = px(10.0);
+/// Bars with buttons.
+pub const BAR_HEIGHT: Pixels = px(40.0);
+/// Rows of the side panel, bars with text only, and buttons.
+pub const CONTROL_HEIGHT: Pixels = px(28.0);
+pub const RADIUS: Pixels = px(4.0);
+/// The ready-made components write their text at 0.875 of this size, which makes it 13 pixels.
+const COMPONENT_BASE_SIZE: Pixels = px(14.86);
 
 const LINUX_FONTS: [&str; 3] = ["Inter", "Noto Sans", "DejaVu Sans"];
 
-/// Strength of a color that lies behind text.
-const TINT: f32 = 0.12;
+/// Colors that tell the sources apart, equally strong in both versions. None of them means a state.
+const SOURCES: [u32; 6] = [0x5788C7, 0x9B82C9, 0x4A9AA3, 0xA86C8C, 0x7F8C99, 0x9A7B5F];
 
 #[derive(Clone, Copy)]
 pub struct Palette {
-    pub ground: Hsla,
-    pub surface: Hsla,
+    /// Bars around the content.
+    pub window: Hsla,
+    /// The log, lists and menus.
+    pub panel: Hsla,
+    /// Below the mouse, and the selected row.
+    pub hover: Hsla,
     pub border: Hsla,
     pub text: Hsla,
     pub muted: Hsla,
-    /// Cyan: what can be pressed or is chosen.
+    /// Focus, the primary button and what was selected.
     pub accent: Hsla,
     pub on_accent: Hsla,
-    /// Violet: what the user added, such as bookmarks and conditions.
-    pub own: Hsla,
-    pub success: Hsla,
     pub warning: Hsla,
     pub error: Hsla,
-    /// Dots that tell the sources apart. None of them means a state.
-    sources: [Hsla; 6],
+    /// The part of a chart that needs no attention.
+    pub bar: Hsla,
+    /// What users can choose for their own rules in addition to the colors above.
+    magenta: Hsla,
+    green: Hsla,
+    cyan: Hsla,
 }
 
 fn color(hex: u32) -> Hsla {
@@ -45,35 +58,39 @@ fn color(hex: u32) -> Hsla {
 impl Palette {
     fn dark() -> Self {
         Self {
-            ground: color(0x0A1017),
-            surface: color(0x101923),
-            border: color(0x1E2C3A),
-            text: color(0xE2ECF4),
-            muted: color(0x8699AC),
-            accent: color(0x2DD4EE),
-            on_accent: color(0x04222A),
-            own: color(0xA78BFA),
-            success: color(0x4ADE80),
-            warning: color(0xFBBF24),
-            error: color(0xFB7185),
-            sources: [0x38BDF8, 0xC084FC, 0x2DD4BF, 0xF472B6, 0x818CF8, 0xA3E635].map(color),
+            window: color(0x121212),
+            panel: color(0x181818),
+            hover: color(0x242424),
+            border: color(0x2C2C2C),
+            text: color(0xEDEDED),
+            muted: color(0xA3A3A3),
+            accent: color(0x8AB0FF),
+            on_accent: color(0x121212),
+            warning: color(0xE8B45A),
+            error: color(0xFF8A80),
+            bar: color(0x6B6B6B),
+            magenta: color(0xE39BD0),
+            green: color(0x8FC79A),
+            cyan: color(0x7CC7D4),
         }
     }
 
     fn light() -> Self {
         Self {
-            ground: color(0xFFFFFF),
-            surface: color(0xF0F6F9),
-            border: color(0xD2DFE7),
-            text: color(0x0F2230),
-            muted: color(0x546979),
-            accent: color(0x0E7490),
+            window: color(0xF6F6F6),
+            panel: color(0xFFFFFF),
+            hover: color(0xECECEC),
+            border: color(0xDCDCDC),
+            text: color(0x171717),
+            muted: color(0x525252),
+            accent: color(0x1D4FD7),
             on_accent: color(0xFFFFFF),
-            own: color(0x7C3AED),
-            success: color(0x15803D),
-            warning: color(0xB45309),
-            error: color(0xE11D48),
-            sources: [0x0284C7, 0x9333EA, 0x0F766E, 0xDB2777, 0x4F46E5, 0x4D7C0F].map(color),
+            warning: color(0x8A5300),
+            error: color(0xB42318),
+            bar: color(0xA8A8A8),
+            magenta: color(0x9C2F80),
+            green: color(0x2B6E3A),
+            cyan: color(0x126A78),
         }
     }
 
@@ -82,13 +99,13 @@ impl Palette {
     }
 
     pub fn source(&self, source: SourceId) -> Hsla {
-        self.sources[source % self.sources.len()]
+        color(SOURCES[source % SOURCES.len()])
     }
 
+    /// Only problems have a color.
     pub fn level(&self, level: Level) -> Hsla {
         match level {
-            Level::Trace | Level::Debug => self.muted,
-            Level::Info => self.accent,
+            Level::Trace | Level::Debug | Level::Info => self.muted,
             Level::Warn => self.warning,
             Level::Error | Level::Fatal => self.error,
         }
@@ -98,34 +115,32 @@ impl Palette {
         match severity {
             Severity::Error => self.error,
             Severity::Warning => self.warning,
-            Severity::Info => self.accent,
-            Severity::Other => self.muted.opacity(0.6),
+            Severity::Info | Severity::Other => self.bar,
         }
     }
 
     pub fn mark(&self, color: MarkColor) -> Hsla {
         match color {
-            MarkColor::Magenta => self.sources[3],
-            MarkColor::Cyan => self.accent,
-            MarkColor::Green => self.success,
+            MarkColor::Magenta => self.magenta,
+            MarkColor::Cyan => self.cyan,
+            MarkColor::Green => self.green,
             MarkColor::Yellow => self.warning,
-            MarkColor::Blue => self.sources[4],
+            MarkColor::Blue => self.accent,
             MarkColor::Red => self.error,
         }
     }
 
     pub fn state(&self, state: SourceState) -> Hsla {
         match state {
-            SourceState::Starting | SourceState::Ended => self.muted,
-            SourceState::Running => self.success,
+            SourceState::Starting | SourceState::Running | SourceState::Ended => self.muted,
             SourceState::Interrupted => self.warning,
         }
     }
-}
 
-/// A faint version of a color, for the area behind text of the same color.
-pub fn tint(color: Hsla) -> Hsla {
-    color.opacity(TINT)
+    /// Lies behind a found text, which stays readable on it.
+    pub fn found(&self) -> Hsla {
+        self.accent.opacity(0.22)
+    }
 }
 
 /// Uses the colors the user chose, or those of the system.
@@ -136,6 +151,15 @@ pub fn apply(chosen_dark: Option<bool>, window: &Window, cx: &mut App) {
         None => ThemeMode::from(window.appearance()),
     };
     set_mode(mode, cx);
+}
+
+/// From the system to light, to dark, and back to the system.
+pub fn next_choice(chosen_dark: Option<bool>) -> (Option<bool>, &'static str) {
+    match chosen_dark {
+        None => (Some(false), "Appearance: light"),
+        Some(false) => (Some(true), "Appearance: dark"),
+        Some(true) => (None, "Appearance: as the system"),
+    }
 }
 
 fn set_mode(mode: ThemeMode, cx: &mut App) {
@@ -161,37 +185,34 @@ fn installed_font(cx: &App) -> Option<&'static str> {
 
 /// Gives the ready-made components the colors of this window.
 fn recolor(theme: &mut Theme, palette: &Palette) {
-    theme.font_size = BODY_SIZE;
+    theme.font_size = COMPONENT_BASE_SIZE;
     theme.mono_font_size = SMALL_SIZE;
-    theme.radius = CONTROL_RADIUS;
-    theme.radius_lg = CARD_RADIUS;
+    theme.radius = RADIUS;
+    theme.radius_lg = RADIUS;
     theme.shadow = false;
 
-    theme.background = palette.ground;
+    theme.background = palette.panel;
     theme.foreground = palette.text;
     theme.border = palette.border;
     theme.input = palette.border;
     theme.ring = palette.accent;
-    theme.caret = palette.accent;
+    theme.caret = palette.text;
     theme.selection = palette.accent.opacity(0.25);
-    theme.muted = palette.ground;
+    theme.muted = palette.hover;
     theme.muted_foreground = palette.muted;
-    theme.popover = palette.surface;
+    theme.popover = palette.panel;
     theme.popover_foreground = palette.text;
-    theme.scrollbar_thumb = palette.muted.opacity(0.4);
-    theme.scrollbar_thumb_hover = palette.muted.opacity(0.7);
-    theme.switch = palette.muted.opacity(0.35);
 
     theme.primary = palette.accent;
     theme.primary_foreground = palette.on_accent;
     theme.button_primary = palette.accent;
-    theme.button_primary_hover = palette.accent.opacity(0.9);
-    theme.button_primary_active = palette.accent.opacity(0.8);
+    theme.button_primary_hover = palette.accent.blend(palette.text.opacity(0.15));
+    theme.button_primary_active = palette.accent.blend(palette.text.opacity(0.25));
     theme.button_primary_foreground = palette.on_accent;
-    theme.accent = palette.muted.opacity(0.1);
+    theme.accent = palette.hover;
     theme.accent_foreground = palette.text;
-    theme.secondary = palette.surface;
+    theme.secondary = palette.panel;
     theme.secondary_foreground = palette.text;
-    theme.secondary_hover = palette.muted.opacity(0.1);
-    theme.secondary_active = palette.muted.opacity(0.2);
+    theme.secondary_hover = palette.hover;
+    theme.secondary_active = palette.border;
 }

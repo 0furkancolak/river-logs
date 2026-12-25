@@ -15,7 +15,7 @@ use super::main_view::MainView;
 use super::overview::{MAP_PLACES, MapMark};
 use super::theme::Palette;
 
-pub const WIDTH: f32 = 16.0;
+pub const WIDTH: f32 = 14.0;
 const MARK_HEIGHT: f32 = 2.0;
 const MIN_VIEW_HEIGHT: f32 = 14.0;
 
@@ -24,7 +24,7 @@ impl MainView {
         let palette = Palette::of(cx);
         let marks = self.overview.map.clone();
         let handle = self.scroll.0.borrow().base_handle.clone();
-        let rows = self.state.row_count();
+        let rows = self.state.store.shown_len();
         let bounds_cell: Rc<Cell<Bounds<Pixels>>> = Rc::default();
         let (painted_bounds, pressed_bounds) = (bounds_cell.clone(), bounds_cell.clone());
         let picture = canvas(
@@ -35,7 +35,7 @@ impl MainView {
                 let start = (-handle.offset().y / content).clamp(0.0, 1.0 - visible);
                 if visible < 1.0 {
                     let view = part_of(bounds, start, visible, px(MIN_VIEW_HEIGHT));
-                    window.paint_quad(fill(view, palette.muted.opacity(0.28)).corner_radii(px(3.0)));
+                    window.paint_quad(fill(view, palette.border));
                 }
                 for (place, mark) in marks.iter().enumerate() {
                     if let Some(mark) = mark {
@@ -51,7 +51,7 @@ impl MainView {
             .flex_none()
             .w(px(WIDTH))
             .h_full()
-            .bg(palette.surface)
+            .bg(palette.panel)
             .border_l_1()
             .border_color(palette.border)
             .child(picture.size_full())
@@ -71,8 +71,8 @@ impl MainView {
     /// Brings the pressed place to the middle of the list.
     fn scroll_to_place(&mut self, map: Bounds<Pixels>, pressed: Point<Pixels>, cx: &mut Context<Self>) {
         let share = ((pressed.y - map.origin.y) / map.size.height).clamp(0.0, 1.0);
-        let middle = (share * self.state.row_count() as f32) as usize;
-        let last_top = self.state.row_count().saturating_sub(self.visible_rows());
+        let middle = (share * self.state.store.shown_len() as f32) as usize;
+        let last_top = self.state.store.shown_len().saturating_sub(self.visible_rows());
         self.scroll_to_top_row(middle.saturating_sub(self.visible_rows() / 2).min(last_top));
         cx.notify();
     }
@@ -81,7 +81,7 @@ impl MainView {
 fn part_of(bounds: Bounds<Pixels>, start: f32, length: f32, min_height: Pixels) -> Bounds<Pixels> {
     let height = (bounds.size.height * length).max(min_height);
     let top = (bounds.size.height * start).min(bounds.size.height - height);
-    let inset = px(3.0);
+    let inset = px(2.0);
     Bounds::new(
         point(bounds.origin.x + inset, bounds.origin.y + top),
         size(bounds.size.width - inset * 2.0, height),
@@ -91,6 +91,6 @@ fn part_of(bounds: Bounds<Pixels>, start: f32, length: f32, min_height: Pixels) 
 fn color_of(mark: MapMark, palette: &Palette) -> gpui::Hsla {
     match mark {
         MapMark::Error => palette.error,
-        MapMark::Bookmark => palette.own,
+        MapMark::Bookmark => palette.accent,
     }
 }

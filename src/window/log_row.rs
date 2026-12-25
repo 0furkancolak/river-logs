@@ -1,14 +1,15 @@
 //! One record of the log in one row, and the heading above the rows.
 
 use gpui::prelude::*;
-use gpui::{Context, FontStyle, FontWeight, HighlightStyle, Hsla, Pixels, StyledText, Window, div, px};
-use gpui_component::button::{Button, ButtonVariants};
+use gpui::{AnyElement, Context, FontWeight, HighlightStyle, Pixels, StyledText, Window, div, px};
 use gpui_component::{Icon, IconName, Sizable};
 use gpui_kit_assets::IconName as ExtraIcon;
 
 use super::main_view::{ListLayout, MainView, WindowWidth};
 use super::text::{clock, clock_of, shorten, skip_chars};
-use super::theme::{Palette, SMALL_SIZE, tint};
+use super::theme::{CONTROL_HEIGHT, Palette, SMALL_SIZE};
+use super::widgets::{small_icon_button, swatch};
+use super::{map, side_panel};
 use crate::entry::timestamp;
 use crate::entry::{Body, Level, LogEntry, SourceId};
 use crate::filter::Scope;
@@ -18,12 +19,12 @@ use crate::store::Position;
 pub const ROW_HEIGHT: Pixels = px(24.0);
 /// More does not fit on a screen. The details show the whole line.
 const MAX_ROW_CHARS: usize = 600;
-const LEVEL_BAR_WIDTH: f32 = 3.0;
 const BOOKMARK_WIDTH: f32 = 14.0;
 const TIME_WIDTH: f32 = 90.0;
-const LEVEL_WIDTH: f32 = 40.0;
-const SOURCE_WIDTH: f32 = 96.0;
-const NARROW_SOURCE_WIDTH: f32 = 64.0;
+const LEVEL_WIDTH: f32 = 44.0;
+const SOURCE_WIDTH: f32 = 112.0;
+const NARROW_SOURCE_WIDTH: f32 = 72.0;
+const GAP: Pixels = px(8.0);
 const COLUMN_WIDTH: f32 = 112.0;
 const MIN_LANE_WIDTH: f32 = 180.0;
 
@@ -33,8 +34,9 @@ impl MainView {
         if self.layout == ListLayout::Merged {
             return Vec::new();
         }
-        let taken = LEVEL_BAR_WIDTH + BOOKMARK_WIDTH + TIME_WIDTH + LEVEL_WIDTH;
-        let room = (f32::from(window.viewport_size().width) - taken) / MIN_LANE_WIDTH;
+        let panel = if self.shows_side_panel(window) { side_panel::WIDTH } else { Pixels::ZERO };
+        let taken = BOOKMARK_WIDTH + TIME_WIDTH + LEVEL_WIDTH;
+        let room = (f32::from(window.viewport_size().width - panel) - taken) / MIN_LANE_WIDTH;
         let mut lanes = self.state.visible_sources();
         lanes.truncate((room as usize).max(1));
         lanes
@@ -53,22 +55,19 @@ impl MainView {
         let palette = Palette::of(cx);
         let is_selected = self.state.is_selected(position);
         let is_bookmarked = self.state.store.is_bookmarked(position.sequence);
-        let level_color = entry.level.map_or(gpui::transparent_black(), |level| palette.level(level));
-        let is_error = entry.level.is_some_and(|level| level >= Level::Error);
-        let bookmark = is_bookmarked.then(|| Icon::new(ExtraIcon::Bookmark).xsmall().text_color(palette.own));
+        let bookmark =
+            is_bookmarked.then(|| Icon::new(ExtraIcon::Bookmark).xsmall().text_color(palette.accent));
         let row = div()
             .id(number)
             .h(ROW_HEIGHT)
             .w_full()
-            .pr_3()
+            .pr(px(12.0))
             .flex()
             .items_center()
-            .gap_2()
+            .gap(GAP)
             .whitespace_nowrap()
-            .when(is_error, |row| row.bg(palette.error.opacity(0.07)))
-            .when(is_selected, |row| row.bg(palette.accent.opacity(0.16)))
-            .when(!is_selected, |row| row.hover(|row| row.bg(palette.muted.opacity(0.10))))
-            .child(div().flex_none().w(px(LEVEL_BAR_WIDTH)).h_full().bg(level_color))
+            .when(is_selected, |row| row.bg(palette.hover))
+            .when(!is_selected, |row| row.hover(|row| row.bg(palette.window)))
             .child(div().flex_none().w(px(BOOKMARK_WIDTH)).children(bookmark))
             .child(div().flex_none().w(px(TIME_WIDTH)).text_color(palette.muted).children(time_text(entry)))
             .child(render_level(entry, &palette));
@@ -80,21 +79,16 @@ impl MainView {
         }
         let own_lane = lanes.iter().position(|source| *source == entry.source).unwrap_or(lanes.len() - 1);
         row.children((0..lanes.len()).map(|lane| {
-            let color = palette.source(entry.source);
             div()
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .pl_2()
+                .pl(GAP)
                 .flex()
                 .items_center()
                 .border_l_1()
                 .border_color(palette.border)
-                .when(lane == own_lane, |cell| {
-                    cell.bg(color.opacity(0.08))
-                        .border_color(color)
-                        .child(self.render_message(entry, &palette))
-                })
+                .when(lane == own_lane, |cell| cell.child(self.render_message(entry, &palette)))
         }))
     }
 
@@ -104,13 +98,14 @@ impl MainView {
         width: WindowWidth,
         palette: &Palette,
     ) -> impl IntoElement + use<> {
-        let width = if width == WindowWidth::Wide { SOURCE_WIDTH } else { NARROW_SOURCE_WIDTH };
         div()
             .flex_none()
-            .w(px(width))
-            .truncate()
-            .text_color(palette.source(entry.source))
-            .child(self.state.names[entry.source].clone())
+            .w(px(source_width(width)))
+            .flex()
+            .items_center()
+            .gap(GAP)
+            .child(swatch(palette.source(entry.source)))
+            .child(div().min_w_0().truncate().child(self.state.names[entry.source].clone()))
     }
 
     /// The message, how many lines follow it, and the other fields of a JSON line.
@@ -127,27 +122,15 @@ impl MainView {
         let message = self.render_marked(skip_chars(message, self.sideways), !is_notice, palette);
         let fields = self.render_marked(skip_chars(&fields, skipped_fields), searches_fields, palette);
         let further = (!entry.more.is_empty()).then(|| {
-            div()
-                .flex_none()
-                .px(px(6.0))
-                .rounded_full()
-                .bg(tint(palette.own))
-                .text_color(palette.own)
-                .text_size(px(11.0))
-                .child(format!("+{} lines", entry.more.len()))
+            div().flex_none().text_color(palette.muted).child(format!("+{} lines", entry.more.len()))
         });
         div()
             .flex_1()
             .min_w_0()
             .flex()
             .items_center()
-            .gap_3()
-            .child(
-                message
-                    .flex_none()
-                    .max_w_full()
-                    .when(is_notice, |line| line.italic().text_color(palette.muted)),
-            )
+            .gap(px(12.0))
+            .child(message.flex_none().max_w_full().when(is_notice, |line| line.text_color(palette.muted)))
             .children(further)
             .child(fields.flex_1().min_w_0().text_color(palette.muted))
     }
@@ -177,56 +160,72 @@ impl MainView {
         summary
     }
 
-    /// Names the lanes and the columns, when there are any.
+    /// Names the columns of the table, or the source of each lane.
     pub fn render_heading(
         &self,
         width: WindowWidth,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        let lanes = self.lanes(window);
+    ) -> impl IntoElement + use<> {
         let palette = Palette::of(cx);
+        let lanes = self.lanes(window);
+        let cells =
+            if lanes.is_empty() { self.name_columns(width, cx) } else { self.name_lanes(&lanes, &palette) };
+        let fixed = |width: f32, name: &'static str| div().flex_none().w(px(width)).child(name);
+        // The same widths and gaps as in the rows keep the titles above their columns.
+        div()
+            .flex_none()
+            .h(CONTROL_HEIGHT)
+            // The map is next to the rows, but not next to the heading.
+            .pr(px(12.0 + map::WIDTH))
+            .flex()
+            .items_center()
+            .gap(GAP)
+            .bg(palette.window)
+            .border_b_1()
+            .border_color(palette.border)
+            .text_size(SMALL_SIZE)
+            .text_color(palette.muted)
+            .child(fixed(BOOKMARK_WIDTH, ""))
+            .child(fixed(TIME_WIDTH, "Time, UTC"))
+            .child(fixed(LEVEL_WIDTH, "Level"))
+            .children(cells)
+    }
+
+    fn name_columns(&self, width: WindowWidth, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let source = div().flex_none().w(px(source_width(width))).child("Source");
+        let mut cells = vec![source.into_any_element()];
+        for (index, name) in self.state.columns.iter().enumerate() {
+            cells.push(render_column_title(index, name.clone(), cx).into_any_element());
+        }
+        cells.push(div().flex_1().child("Message").into_any_element());
+        cells
+    }
+
+    fn name_lanes(&self, lanes: &[SourceId], palette: &Palette) -> Vec<AnyElement> {
+        let shared = self.state.visible_sources().len().saturating_sub(lanes.len());
         let mut cells = Vec::new();
-        let shared = self.state.visible_sources().len() - lanes.len().min(self.state.visible_sources().len());
         for (lane, source) in lanes.iter().enumerate() {
             let is_shared = lane + 1 == lanes.len() && shared > 0;
             let name = self.state.names[*source].clone();
             let name = if is_shared { format!("{name} and {shared} more") } else { name };
-            let cell =
-                div().flex_1().min_w_0().pl_2().truncate().text_color(palette.source(*source)).child(name);
-            cells.push(cell.into_any_element());
-        }
-        if lanes.is_empty() {
-            let source_width = if width == WindowWidth::Wide { SOURCE_WIDTH } else { NARROW_SOURCE_WIDTH };
-            for (index, name) in self.state.columns.iter().enumerate() {
-                cells.push(render_column_title(index, name.clone(), cx).into_any_element());
-            }
-            if !cells.is_empty() {
-                cells.insert(0, div().flex_none().w(px(source_width)).into_any_element());
-                cells.push(div().flex_1().child("message").into_any_element());
-            }
-        }
-        (!cells.is_empty()).then(|| {
-            // The same widths and gaps as in the rows keep the titles above their columns.
-            let left = [LEVEL_BAR_WIDTH, BOOKMARK_WIDTH, TIME_WIDTH, LEVEL_WIDTH];
-            let left = left.map(|width| div().flex_none().w(px(width)));
-            div()
-                .flex_none()
-                .h(px(28.0))
-                .pr_3()
-                // The map is next to the rows, but not next to the heading.
-                .mr(px(super::map::WIDTH))
+            let cell = div()
+                .flex_1()
+                .min_w_0()
+                .pl(GAP)
                 .flex()
                 .items_center()
-                .gap_2()
-                .border_b_1()
-                .border_color(palette.border)
-                .text_size(SMALL_SIZE)
-                .text_color(palette.muted)
-                .children(left)
-                .children(cells)
-        })
+                .gap(GAP)
+                .child(swatch(palette.source(*source)))
+                .child(div().min_w_0().truncate().child(name));
+            cells.push(cell.into_any_element());
+        }
+        cells
     }
+}
+
+fn source_width(width: WindowWidth) -> f32 {
+    if width == WindowWidth::Wide { SOURCE_WIDTH } else { NARROW_SOURCE_WIDTH }
 }
 
 fn render_column_title(index: usize, name: String, cx: &mut Context<MainView>) -> impl IntoElement + use<> {
@@ -237,18 +236,12 @@ fn render_column_title(index: usize, name: String, cx: &mut Context<MainView>) -
         .flex()
         .items_center()
         .child(div().min_w_0().truncate().child(name))
-        .child(
-            Button::new(("remove-column", index))
-                .icon(IconName::Close)
-                .xsmall()
-                .ghost()
-                .accessibility_label("Remove this column")
-                .tooltip("Remove this column")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.state.toggle_column(&removed);
-                    cx.notify();
-                })),
-        )
+        .child(small_icon_button(("remove-column", index), IconName::Close, "Remove this column").on_click(
+            cx.listener(move |this, _, _, cx| {
+                this.state.toggle_column(&removed);
+                cx.notify();
+            }),
+        ))
 }
 
 fn render_column(entry: &LogEntry, name: &str, palette: &Palette) -> impl IntoElement + use<> {
@@ -258,7 +251,7 @@ fn render_column(entry: &LogEntry, name: &str, palette: &Palette) -> impl IntoEl
         .flex_none()
         .w(px(COLUMN_WIDTH))
         .truncate()
-        .when(is_number, |cell| cell.text_right().pr_4())
+        .when(is_number, |cell| cell.text_right().pr(px(16.0)))
         .text_color(palette.text)
         .child(shorten(&value, MAX_ROW_CHARS).replace('\n', " "))
 }
@@ -266,14 +259,13 @@ fn render_column(entry: &LogEntry, name: &str, palette: &Palette) -> impl IntoEl
 fn mark_style(mark: Mark, palette: &Palette) -> HighlightStyle {
     match mark {
         Mark::Search => HighlightStyle {
-            background_color: Some(palette.warning.opacity(0.32)),
-            font_weight: Some(FontWeight::BOLD),
+            background_color: Some(palette.found()),
+            font_weight: Some(FontWeight::SEMIBOLD),
             ..HighlightStyle::default()
         },
         Mark::Rule(color) => HighlightStyle {
             color: Some(palette.mark(color)),
-            background_color: Some(tint(palette.mark(color))),
-            font_style: Some(FontStyle::Normal),
+            font_weight: Some(FontWeight::SEMIBOLD),
             ..HighlightStyle::default()
         },
     }
@@ -288,24 +280,26 @@ fn time_text(entry: &LogEntry) -> Option<String> {
     }
 }
 
-/// The level in a fixed column. River-logs marks its own messages there.
-fn render_level(entry: &LogEntry, palette: &Palette) -> impl IntoElement + use<> {
+/// The word for the level. river-logs marks its own messages in the same place.
+pub fn level_label(entry: &LogEntry) -> Option<String> {
     let unknown_level = match &entry.body {
-        Body::Json { unknown_level, .. } => unknown_level.as_deref(),
+        Body::Json { unknown_level, .. } => unknown_level.clone(),
         Body::Text(_) | Body::Notice(_) => None,
     };
-    let (label, color): (Option<&str>, Hsla) = match entry.level {
-        Some(level) => (Some(level.label()), palette.level(level)),
-        None if entry.is_notice() => (Some("NOTE"), palette.own),
-        None => (unknown_level, palette.muted),
-    };
-    let is_strong = entry.level.is_some_and(|level| level >= Level::Warn);
+    match entry.level {
+        Some(level) => Some(level.label().into()),
+        None if entry.is_notice() => Some("NOTE".into()),
+        None => unknown_level,
+    }
+}
+
+fn render_level(entry: &LogEntry, palette: &Palette) -> impl IntoElement + use<> {
+    let is_problem = entry.level.is_some_and(|level| level >= Level::Warn);
     div()
         .flex_none()
         .w(px(LEVEL_WIDTH))
         .overflow_hidden()
-        .text_size(px(11.0))
-        .text_color(color)
-        .when(is_strong, |label| label.font_weight(FontWeight::BOLD))
-        .children(label.map(ToString::to_string))
+        .text_color(entry.level.map_or(palette.muted, |level| palette.level(level)))
+        .when(is_problem, |label| label.font_weight(FontWeight::SEMIBOLD))
+        .children(level_label(entry))
 }

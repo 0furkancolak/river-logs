@@ -157,42 +157,15 @@ fn an_unfinished_expression_does_not_block_the_level_and_the_sources() {
 }
 
 #[test]
-fn opened_details_take_rows_below_their_record() {
-    let mut state = state_with(0..5, 10);
-    state.select(1, Select::Replace);
-    state.shows_details = true;
-    state.arrange_details(80);
-    // The actions and one line of text.
-    assert_eq!(state.row_count(), 7);
-    let rows: Vec<Row> = (0..7).map(|number| state.row(number)).collect();
-    let expected = [
-        Row::Entry(0),
-        Row::Entry(1),
-        Row::Detail(0),
-        Row::Detail(1),
-        Row::Entry(2),
-        Row::Entry(3),
-        Row::Entry(4),
-    ];
-    assert_eq!(rows, expected);
-    assert_eq!((state.row_of(1), state.row_of(2)), (1, 4));
-
+fn the_chosen_record_is_found_again_after_changes_above_it() {
+    let mut state = state_with(0..6, 6);
+    assert_eq!(state.shown_head(), None);
+    state.select(3, Select::Replace);
+    push_lines(&mut state, 6..8);
+    assert_eq!(state.shown_head(), Some(1));
     state.toggle_source(1);
     apply_wanted_filter(&mut state);
-    assert_eq!(state.row_count(), 3, "details of a hidden record take no rows");
-}
-
-#[test]
-fn rows_are_found_again_after_changes_above_them() {
-    let mut state = state_with(0..6, 6);
-    state.select(3, Select::Replace);
-    state.shows_details = true;
-    state.arrange_details(80);
-    let (in_details, below) = (state.anchor_at(5).unwrap(), state.anchor_at(7).unwrap());
-    push_lines(&mut state, 6..8);
-    assert_eq!((state.row_of_anchor(in_details), state.row_of_anchor(below)), (3, 5));
-    state.shows_details = false;
-    assert_eq!((state.row_of_anchor(in_details), state.row_of_anchor(below)), (1, 3));
+    assert_eq!(state.shown_head(), None, "the filter hides it");
 }
 
 #[test]
