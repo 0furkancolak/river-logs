@@ -14,8 +14,11 @@ use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 pub const PATIENCE: Duration = Duration::from_secs(15);
 const CHECK_INTERVAL: Duration = Duration::from_millis(20);
 
+/// The program with a settings directory that does not exist, so that no test uses the real one.
 pub fn program() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_river-logs"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_river-logs"));
+    command.env("XDG_CONFIG_HOME", std::env::temp_dir().join("river-logs-e2e-without-settings"));
+    command
 }
 
 /// A directory that is removed at the end of the test.

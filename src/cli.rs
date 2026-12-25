@@ -4,8 +4,9 @@ use std::ffi::OsString;
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
-use crate::entry::Level;
-use crate::filter::{FilterSpec, Scope, Syntax};
+use crate::entry::{Joining, Level};
+use crate::filter::{FieldRule, FilterSpec, Scope, Syntax};
+use crate::store::Order;
 
 #[cfg(test)]
 mod tests;
@@ -23,17 +24,27 @@ Options:
   -x, --exclude <TEXT>   Hide lines that contain TEXT
   -r, --regex            Read both patterns as regular expressions
       --fields           Search both patterns in every field of JSON lines too
+  -w, --where <RULE>     Show only JSON lines with a field value: status=500 or status!=200
+                         Can be repeated, values of the same field are alternatives
+      --saved <NAME>     Start with a filter that was saved on the screen or in the window
   -l, --level <LEVEL>    Lowest level to show: trace, debug, info, warn, error, fatal
   -n, --lines <COUNT>    Existing lines to show from each file at start [default: 100]
       --max-lines <COUNT>  Lines kept in memory by the screen [default: 10000]
+      --split-lines      Keep each line of a stack trace on its own
+      --sort             Sort by time stamp instead of arrival (screen and window)
+      --columns <NAMES>  Show JSON fields as columns, separated by commas (screen and window)
+      --highlight <TEXT> Mark TEXT, can be repeated (screen and window)
+      --alert <TEXT>     Tell when a new line contains TEXT, can be repeated
       --plain            Print lines instead of opening the screen
       --gui              Open a window (needs a build with: --features gui)
   -h, --help             Show this help
   -V, --version          Show the version
 
+A FILE that was compressed with gzip is read once, from its last lines.
+
 Keys of the screen:
-  q quit   Space pause or resume   / edit filter   Esc clear both patterns   l next level
-  x edit exclusion   r regular expressions   f search JSON fields
+  q quit   Space pause or resume   / edit filter   Esc clear the filter   l next level
+  x edit exclusion   r regular expressions   f search JSON fields   ? all keys
   Up Down PageUp PageDown Home End scroll   Left Right scroll sideways
 ";
 
@@ -45,7 +56,7 @@ const LINE_COUNT_LIMIT: usize = 100_000;
 pub enum Command {
     Help,
     Version,
-    Follow(Options),
+    Follow(Box<Options>),
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -63,6 +74,12 @@ pub struct Options {
     pub initial_lines: usize,
     pub max_lines: usize,
     pub output: OutputMode,
+    pub saved_filter: Option<String>,
+    pub joining: Joining,
+    pub order: Order,
+    pub columns: Vec<String>,
+    pub highlights: Vec<String>,
+    pub alerts: Vec<String>,
 }
 
 impl Default for Options {
@@ -74,6 +91,12 @@ impl Default for Options {
             initial_lines: DEFAULT_INITIAL_LINES,
             max_lines: DEFAULT_MAX_LINES,
             output: OutputMode::Automatic,
+            saved_filter: None,
+            joining: Joining::Records,
+            order: Order::Arrival,
+            columns: Vec::new(),
+            highlights: Vec::new(),
+            alerts: Vec::new(),
         }
     }
 }
@@ -92,6 +115,13 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
             Some("-x" | "--exclude") => options.filter.exclude = reader.text()?,
             Some("-r" | "--regex") => options.filter.syntax = Syntax::Regex,
             Some("--fields") => options.filter.scope = Scope::AllFields,
+            Some("-w" | "--where") => options.filter.fields.push(FieldRule::parse(&reader.text()?)?),
+            Some("--saved") => options.saved_filter = Some(reader.text()?),
+            Some("--split-lines") => options.joining = Joining::SingleLines,
+            Some("--sort") => options.order = Order::Time,
+            Some("--columns") => options.columns = split_columns(&reader.text()?),
+            Some("--highlight") => options.highlights.push(reader.text()?),
+            Some("--alert") => options.alerts.push(reader.text()?),
             Some("-l" | "--level") => options.filter.min_level = Some(reader.level()?),
             Some("-n" | "--lines") => options.initial_lines = reader.count(0..=LINE_COUNT_LIMIT)?,
             Some("--max-lines") => options.max_lines = reader.count(1..=LINE_COUNT_LIMIT)?,
@@ -106,7 +136,18 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
     if options.files.is_empty() && options.config.is_none() {
         return Err("no sources given, pass files or --config, see --help".into());
     }
-    Ok(Command::Follow(options))
+    Ok(Command::Follow(Box::new(options)))
+}
+
+/// The names between commas, without repetitions.
+pub fn split_columns(text: &str) -> Vec<String> {
+    let mut columns: Vec<String> = Vec::new();
+    for name in text.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+        if !columns.iter().any(|known| known == name) {
+            columns.push(name.into());
+        }
+    }
+    columns
 }
 
 /// Reads arguments one by one. The value of a long option may follow it after a space or `=`.

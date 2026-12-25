@@ -8,21 +8,51 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::cli::{Options, OutputMode};
+use crate::config::Config;
 use crate::filter::Filter;
+use crate::plain::PlainOptions;
+use crate::rules::{AlertWatch, Highlighter, RuleSpec};
+use crate::settings::SettingsFile;
 use crate::sources::{SourceKind, Sources, StopFlag};
+use crate::store::Order;
+use crate::view_options::ViewOptions;
 #[cfg(feature = "gui")]
 use crate::window;
 use crate::{config, plain, screen, worker};
 
 pub fn follow(options: Options) -> Result<(), String> {
-    let specs = config::collect_sources(options.config.as_deref(), &options.files)?;
-    let filter = Filter::compile(options.filter)?;
+    let Config { sources, mut highlights, mut alerts } =
+        options.config.as_deref().map_or_else(|| Ok(Config::default()), config::load)?;
+    let specs = config::collect_sources(sources, &options.files)?;
     let names: Vec<String> = specs.iter().map(|spec| spec.name.clone()).collect();
+    let syntax = options.filter.syntax;
+    let to_rule = |pattern: String| RuleSpec { pattern, syntax, color: None };
+    highlights.extend(options.highlights.into_iter().map(to_rule));
+    alerts.extend(options.alerts.into_iter().map(to_rule));
+
+    let settings = SettingsFile::of_user();
+    let filter = match &options.saved_filter {
+        Some(name) => options.filter.over(settings.saved_filter(name)?.to_spec(&names)),
+        None => options.filter,
+    };
+    let view = ViewOptions {
+        filter: Filter::compile(filter)?,
+        max_lines: options.max_lines,
+        order: options.order,
+        joining: options.joining,
+        columns: options.columns,
+        highlighter: Highlighter::compile(&highlights)?,
+        alerts: AlertWatch::compile(&alerts)?,
+        settings,
+    };
     let reads_input = specs.iter().any(|spec| spec.kind == SourceKind::StandardInput);
     if reads_input && io::stdin().is_terminal() {
         return Err("- reads the output of another command: command | river-logs -".into());
     }
     let output = choose_output(options.output, reads_input)?;
+    if matches!(output, Output::Plain) && (view.order == Order::Time || !view.columns.is_empty()) {
+        return Err("--sort and --columns need the screen or the window, not the plain output".into());
+    }
 
     let stop = stop_on_signals().map_err(|error| format!("cannot handle signals: {error}"))?;
     let (sources, entries) = Sources::start(specs, options.initial_lines, stop.clone())
@@ -30,23 +60,19 @@ pub fn follow(options: Options) -> Result<(), String> {
 
     let is_stopped = || stop.load(Ordering::Relaxed);
     let result = match output {
-        Output::Plain => worker::run(is_stopped, move || plain::run(&entries, &names, &filter)),
+        Output::Plain => {
+            let options = PlainOptions { filter: view.filter, joining: view.joining, alerts: view.alerts };
+            worker::run(is_stopped, move || plain::run(&entries, &names, options))
+        }
         Output::Screen => {
             // A closed terminal sends no signal when it is not the controlling one.
             let must_end = || is_stopped() || !io::stdout().is_terminal();
             let stop = stop.clone();
-            worker::run(must_end, move || screen::run(&entries, &names, filter, options.max_lines, &stop))
+            worker::run(must_end, move || screen::run(&entries, &names, view, &stop))
         }
         #[cfg(feature = "gui")]
         Output::Window => {
-            window::run(window::Setup {
-                sources,
-                entries,
-                names,
-                filter,
-                max_lines: options.max_lines,
-                stop,
-            });
+            window::run(window::Setup { sources, entries, names, view, stop });
             return Ok(());
         }
     };

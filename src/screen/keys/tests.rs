@@ -1,6 +1,7 @@
 use super::*;
 use crate::entry::Level;
 use crate::filter::{Filter, Scope, Syntax};
+use crate::view_options::ViewOptions;
 
 fn press(view: &mut View, codes: &[KeyCode]) {
     for code in codes {
@@ -9,7 +10,7 @@ fn press(view: &mut View, codes: &[KeyCode]) {
 }
 
 fn empty_view() -> View {
-    View::new(&["app".into()], Filter::compile(FilterSpec::default()).unwrap(), 10)
+    View::new(&["app".into()], ViewOptions::for_test(Filter::compile(FilterSpec::default()).unwrap(), 10))
 }
 
 #[test]
@@ -17,7 +18,7 @@ fn quits_with_q_and_control_c() {
     let mut view = empty_view();
     let control_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
     assert_eq!(handle(KeyCode::Char('q').into(), &mut view), Outcome::Quit);
-    view.start_editing(PatternKind::Include);
+    view.start_editing(Prompt::Include);
     assert_eq!(handle(control_c, &mut view), Outcome::Quit);
 }
 

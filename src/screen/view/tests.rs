@@ -1,5 +1,6 @@
 use super::*;
 use crate::filter::Syntax;
+use crate::store::{Direction, Target};
 
 fn no_filter() -> Filter {
     Filter::compile(FilterSpec::default()).unwrap()
@@ -10,7 +11,7 @@ fn set_text(view: &mut View, text: &str) {
 }
 
 fn view_with(lines: std::ops::Range<usize>, max_lines: usize) -> View {
-    let mut view = View::new(&["app".into()], no_filter(), max_lines);
+    let mut view = View::new(&["app".into()], ViewOptions::for_test(no_filter(), max_lines));
     view.page_height = 3;
     push_lines(&mut view, lines);
     view
@@ -23,7 +24,7 @@ fn push_lines(view: &mut View, lines: std::ops::Range<usize>) {
 }
 
 fn page(view: &View) -> Vec<String> {
-    view.page().map(|entry| entry.to_string()).collect()
+    view.page().map(|row| row.entry.to_string()).collect()
 }
 
 #[test]
@@ -107,15 +108,15 @@ fn scrolling_visits_only_lines_the_filter_shows() {
 #[test]
 fn the_filter_draft_is_bounded_and_applied_only_when_accepted() {
     let mut view = view_with(0..10, 100);
-    view.start_editing(PatternKind::Include);
+    view.start_editing(Prompt::Include);
     "77".chars().for_each(|character| view.type_character(character));
     view.erase_character();
     assert_eq!(page(&view), ["7", "8", "9"]);
     view.accept_draft();
     assert_eq!(page(&view), ["7"]);
-    view.start_editing(PatternKind::Include);
+    view.start_editing(Prompt::Include);
     (0..1000).for_each(|_| view.type_character('x'));
-    assert_eq!(view.draft().unwrap().text.len(), MAX_PATTERN_CHARS);
+    assert_eq!(view.draft().unwrap().text.len(), 200);
     view.cancel_draft();
     assert_eq!(view.spec().include, "7");
 }
@@ -184,7 +185,7 @@ fn an_invalid_expression_is_explained_and_changes_nothing() {
     let mut view = view_with(0..10, 100);
     set_text(&mut view, "7");
     view.change_filter(|spec| spec.syntax = Syntax::Regex);
-    view.start_editing(PatternKind::Exclude);
+    view.start_editing(Prompt::Exclude);
     view.type_character('(');
     view.accept_draft();
     assert!(view.error().unwrap().contains("unclosed group"));
@@ -192,7 +193,7 @@ fn an_invalid_expression_is_explained_and_changes_nothing() {
     assert_eq!(view.spec().exclude, "");
     assert_eq!(page(&view), ["7"]);
 
-    view.clear_error();
+    view.clear_messages();
     view.erase_character();
     view.accept_draft();
     assert!(view.error().is_none() && view.draft().is_none());
@@ -205,4 +206,118 @@ fn a_plain_text_that_is_no_expression_keeps_the_syntax() {
     view.change_filter(|spec| spec.syntax = Syntax::Regex);
     assert!(view.error().is_some());
     assert_eq!(view.spec().syntax, Syntax::Text);
+}
+
+fn push_texts(view: &mut View, texts: &[&str]) {
+    texts.iter().for_each(|text| view.push(LogEntry::from_line(0, text.as_bytes())));
+}
+
+fn current(view: &View) -> Option<String> {
+    view.page().find(|row| row.is_current).map(|row| row.entry.to_string())
+}
+
+#[test]
+fn jumps_make_the_target_visible_and_current() {
+    let mut view = view_with(0..20, 100);
+    push_texts(&mut view, &["ERROR a"]);
+    push_lines(&mut view, 20..40);
+    push_texts(&mut view, &["ERROR b"]);
+    view.jump(Target::Error, Direction::Older);
+    assert_eq!(current(&view).as_deref(), Some("ERROR b"));
+    assert!(view.is_paused());
+    push_lines(&mut view, 40..50);
+    view.jump(Target::Error, Direction::Older);
+    assert_eq!(page(&view), ["19", "ERROR a", "20"]);
+    view.jump(Target::Error, Direction::Older);
+    assert!(view.message().unwrap().contains("no further error"));
+    view.jump(Target::Error, Direction::Newer);
+    assert_eq!(current(&view).as_deref(), Some("ERROR b"));
+    view.scroll_to_newest();
+    assert_eq!(current(&view), None);
+}
+
+#[test]
+fn the_current_line_moves_and_can_be_bookmarked() {
+    let mut view = view_with(0..10, 100);
+    view.move_current(Direction::Older);
+    assert_eq!(current(&view).as_deref(), Some("9"));
+    (0..4).for_each(|_| view.move_current(Direction::Older));
+    assert_eq!(current(&view).as_deref(), Some("5"));
+    view.toggle_bookmark();
+    view.scroll_to_newest();
+    view.jump(Target::Bookmark, Direction::Older);
+    assert_eq!(current(&view).as_deref(), Some("5"));
+    assert!(view.page().any(|row| row.is_bookmarked));
+    view_with(0..0, 10).move_current(Direction::Newer);
+}
+
+#[test]
+fn matches_can_be_visited_among_all_lines() {
+    let mut view = view_with(0..30, 100);
+    set_text(&mut view, "5");
+    view.change_filter(|spec| spec.others = spec.others.toggled());
+    assert_eq!(page(&view), ["27", "28", "29"]);
+    view.jump(Target::Match, Direction::Older);
+    assert_eq!(current(&view).as_deref(), Some("25"));
+}
+
+#[test]
+fn a_paused_page_stays_when_the_order_changes() {
+    let mut view = view_with(0..0, 100);
+    push_texts(&mut view, &["2026-03-04 10:00:02 b", "2026-03-04 10:00:01 a", "2026-03-04 10:00:03 c"]);
+    view.toggle_pause();
+    view.toggle_order();
+    let order: Vec<String> = page(&view).iter().map(|line| line[20..].to_string()).collect();
+    assert_eq!(order, ["a", "b", "c"]);
+    assert!(view.is_paused());
+}
+
+#[test]
+fn groups_lead_to_a_filter_for_similar_lines() {
+    let mut view = view_with(0..0, 100);
+    push_texts(&mut view, &["took 1 ms", "ready", "took 22 ms"]);
+    view.open_groups();
+    view.accept_page();
+    assert_eq!(page(&view), ["took 1 ms", "took 22 ms"]);
+    view.change_filter(FilterSpec::clear_content);
+    assert_eq!(page(&view).len(), 3);
+}
+
+#[test]
+fn field_rules_and_columns_are_typed() {
+    let mut view = view_with(0..0, 100);
+    push_texts(&mut view, &[r#"{"msg":"a","status":500}"#, r#"{"msg":"b","status":200}"#]);
+    let submit = |view: &mut View, prompt, text: &str| {
+        view.start_editing(prompt);
+        while !view.draft().unwrap().text.is_empty() {
+            view.erase_character();
+        }
+        text.chars().for_each(|character| view.type_character(character));
+        view.accept_draft();
+    };
+    submit(&mut view, Prompt::FieldRule, "status=500");
+    assert_eq!(page(&view), ["a"]);
+    submit(&mut view, Prompt::FieldRule, "status");
+    assert!(view.error().unwrap().contains("NAME=VALUE") && view.draft().is_some());
+    submit(&mut view, Prompt::Columns, "status, ms");
+    assert_eq!(view.columns, ["status", "ms"]);
+}
+
+#[test]
+fn the_shown_lines_are_written_to_a_new_file() {
+    let mut view = view_with(0..3, 100);
+    let path = std::env::temp_dir().join(format!("river-logs-view-{}", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    set_text(&mut view, "1");
+    view.start_editing(Prompt::Export);
+    assert!(view.draft().unwrap().text.starts_with("river-logs-"));
+    while !view.draft().unwrap().text.is_empty() {
+        view.erase_character();
+    }
+    path.to_str().unwrap().chars().for_each(|character| view.type_character(character));
+    view.accept_draft();
+    let written = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(written, "app | 1\n");
+    assert!(view.message().unwrap().starts_with("1 records written"));
 }

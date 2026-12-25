@@ -5336,6 +5336,7 @@ name = "river-logs"
 version = "0.1.0"
 dependencies = [
  "crossterm",
+ "flate2",
  "gpui",
  "gpui-component",
  "gpui-kit-assets",

@@ -126,7 +126,6 @@ fn cycling_visits_every_level_and_returns_to_all() {
     assert_eq!(visited, expected);
 }
 
-#[cfg(feature = "gui")]
 #[test]
 fn finds_the_places_to_mark_in_the_original_text() {
     let marked = |include: &str, syntax, text: &'static str| -> Vec<&str> {
@@ -139,4 +138,81 @@ fn finds_the_places_to_mark_in_the_original_text() {
     assert_eq!(marked(r"\d+", Syntax::Regex, "ç 12 34"), ["12", "34"]);
     assert!(marked("x*", Syntax::Regex, "abc").is_empty());
     assert!(marked("", Syntax::Text, "abc").is_empty());
+}
+
+fn rules(texts: &[&str]) -> Filter {
+    let fields = texts.iter().map(|text| FieldRule::parse(text).unwrap()).collect();
+    filter(FilterSpec { fields, ..FilterSpec::default() })
+}
+
+#[test]
+fn field_rules_compare_whole_values() {
+    let line = r#"{"level":"info","msg":"done","status":503,"user":"a=b"}"#;
+    for (texts, expected) in [
+        (&["status=503"][..], true),
+        (&["status=50"], false),
+        (&["status!=503"], false),
+        (&["status!=200", "user=a=b"], true),
+        (&["status=200", "status=503"], true),
+        (&["status=200", "status=503", "user=c"], false),
+        (&["missing=1"], false),
+        (&["missing!=1"], true),
+    ] {
+        assert_eq!(accepts(&rules(texts), line), expected, "{texts:?}");
+    }
+    assert!(!accepts(&rules(&["status=503"]), "plain status=503"));
+}
+
+#[test]
+fn field_rules_need_a_name_and_a_comparison() {
+    for text in ["", "status", "=1", "!=1"] {
+        assert!(FieldRule::parse(text).unwrap_err().contains("NAME=VALUE"), "{text:?}");
+    }
+}
+
+#[test]
+fn choosing_a_field_rule_twice_removes_it_and_the_opposite_replaces_it() {
+    let rule = |text| FieldRule::parse(text).unwrap();
+    let mut spec = FilterSpec::default();
+    spec.toggle_field(rule("status=503"));
+    spec.toggle_field(rule("status!=503"));
+    assert_eq!(spec.fields, [rule("status!=503")]);
+    spec.toggle_field(rule("status!=503"));
+    assert!(spec.fields.is_empty());
+}
+
+#[test]
+fn a_time_range_is_told_apart_from_other_reasons_to_hide() {
+    let time_range = Some(TimeRange { from: 1000, to: 2000 });
+    let filter = filter(FilterSpec { include: "a".into(), time_range, ..FilterSpec::default() });
+    let verdict =
+        |text: &str, moment| filter.judge(&LogEntry { moment, ..LogEntry::from_line(0, text.as_bytes()) });
+    assert_eq!(verdict("a", 1000), Verdict::Shown);
+    assert_eq!(verdict("a", 2000), Verdict::Shown);
+    assert_eq!(verdict("a", 2001), Verdict::OutsideRange);
+    assert_eq!(verdict("b", 1500), Verdict::Hidden);
+}
+
+#[test]
+fn matches_are_only_marked_when_other_lines_are_kept() {
+    let filter = filter(FilterSpec { include: "disk".into(), others: Others::Keep, ..FilterSpec::default() });
+    let entry = |text: &str| LogEntry::from_line(0, text.as_bytes());
+    assert!(filter.accepts(&entry("network")) && !filter.is_match(&entry("network")));
+    assert!(filter.accepts(&entry("disk")) && filter.is_match(&entry("disk")));
+}
+
+#[test]
+fn further_lines_of_a_record_are_searched_too() {
+    let mut record = LogEntry::from_line(0, b"ERROR failed");
+    record.join(LogEntry::from_line(0, b"  at Main.java"));
+    assert!(including("main.java").accepts(&record));
+    assert!(!including("main.java").accepts(&LogEntry::from_line(0, b"ERROR failed")));
+}
+
+#[test]
+fn a_template_shows_only_similar_lines() {
+    let template = Some(similar::template_of("took 12 ms"));
+    let filter = filter(FilterSpec { template, ..FilterSpec::default() });
+    assert!(accepts(&filter, "took 7 ms"));
+    assert!(!accepts(&filter, "took 7 s"));
 }

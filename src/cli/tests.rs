@@ -23,8 +23,9 @@ fn reads_every_option() {
         initial_lines: 5,
         max_lines: 50,
         output: OutputMode::Plain,
+        ..Options::default()
     };
-    assert_eq!(parse_words(&words), Ok(Command::Follow(expected)));
+    assert_eq!(parse_words(&words), Ok(Command::Follow(Box::new(expected))));
 }
 
 #[test]
@@ -64,4 +65,19 @@ fn long_options_accept_an_equals_sign() {
     let parsed = parse_words(&joined);
     assert!(parsed.is_ok(), "{parsed:?}");
     assert_eq!(parsed, parse_words(&separate));
+}
+
+#[test]
+fn reads_the_options_of_the_view() {
+    let words = "a.log -w status=500 --where user!=x --saved mine --split-lines --sort \
+                 --columns=status,ms --highlight a --highlight b --alert c";
+    let words: Vec<&str> = words.split(' ').filter(|word| !word.is_empty()).collect();
+    let Ok(Command::Follow(options)) = parse_words(&words) else { panic!("{words:?} was refused") };
+    let rules: Vec<String> = options.filter.fields.iter().map(ToString::to_string).collect();
+    assert_eq!(rules, ["status=500", "user!=x"]);
+    assert_eq!(options.saved_filter.as_deref(), Some("mine"));
+    assert_eq!((options.joining, options.order), (Joining::SingleLines, Order::Time));
+    assert_eq!((options.highlights.len(), options.alerts.len()), (2, 1));
+    assert_eq!(split_columns("status,, ms,status"), ["status", "ms"]);
+    assert!(parse_words(&["a.log", "--where", "status"]).unwrap_err().contains("NAME=VALUE"));
 }

@@ -2,11 +2,12 @@
 
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::{Sink, SourceState, Stopped};
 
+mod compressed;
 mod open_log;
 #[cfg(test)]
 mod tests;
@@ -18,8 +19,24 @@ const POLL_INTERVAL: Duration = Duration::from_millis(200);
 const POLLS_AFTER_ROTATION: u32 = 25;
 
 pub fn follow(path: PathBuf, initial_lines: usize, sink: &Sink) {
+    if compressed::is_compressed(&path) {
+        let _ = read_once(&path, initial_lines, sink);
+        return;
+    }
     let mut follower = Follower::new(path, initial_lines, sink);
     while follower.poll().is_ok() && sink.sleep(POLL_INTERVAL).is_ok() {}
+}
+
+/// A compressed file does not grow, so it is read to its end only once.
+fn read_once(path: &Path, last_lines: usize, sink: &Sink) -> Result<(), Stopped> {
+    sink.set_state(SourceState::Running);
+    let result = compressed::deliver_last_lines(path, last_lines, sink);
+    sink.set_state(SourceState::Ended);
+    match result {
+        Ok(()) => sink.notice("the compressed file ended"),
+        Err(Interruption::Failed(error)) => sink.notice(&format!("{}: {error}", path.display())),
+        Err(Interruption::Stopped) => Err(Stopped),
+    }
 }
 
 struct Follower<'a> {

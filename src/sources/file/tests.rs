@@ -167,3 +167,35 @@ fn refuses_what_is_not_a_regular_file() {
     let expected = format!("-- {}: not a regular file, waiting for the file", dir.0.display());
     assert_eq!(poll(&mut follower, &entries), [expected]);
 }
+
+fn compress(text: &str) -> Vec<u8> {
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(text.as_bytes()).unwrap();
+    encoder.finish().unwrap()
+}
+
+fn read_compressed(content: &[u8], last_lines: usize) -> Vec<String> {
+    let dir = TempDir::new();
+    let path = dir.0.join("app.log.2.gz");
+    fs::write(&path, content).unwrap();
+    let (sink, receiver) = test_sink();
+    follow(path, last_lines, &sink);
+    assert_eq!(sink.state.get(), SourceState::Ended);
+    receiver.try_iter().map(|entry| entry.to_string()).collect()
+}
+
+#[test]
+fn a_compressed_file_is_read_once_from_its_last_lines() {
+    let content = compress("one\ntwo\nthree");
+    assert_eq!(read_compressed(&content, 2), ["two", "three", "-- the compressed file ended"]);
+    let parts = [compress("one\ntw"), compress("o\n")].concat();
+    assert_eq!(read_compressed(&parts, 9), ["one", "two", "-- the compressed file ended"]);
+    assert_eq!(read_compressed(&content, 0), ["-- the compressed file ended"]);
+}
+
+#[test]
+fn a_damaged_compressed_file_is_reported() {
+    let content = compress(&"line\n".repeat(100));
+    let lines = read_compressed(&content[..content.len() - 9], 1000);
+    assert!(lines.last().unwrap().contains("damaged gzip file"), "{lines:?}");
+}

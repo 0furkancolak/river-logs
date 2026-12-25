@@ -55,7 +55,25 @@ impl Level {
 
     /// Finds the level of a plain line: one that is announced by its key wins over a mere word.
     pub fn find_in_text(text: &str) -> Option<Self> {
-        Self::find_after_key(text).or_else(|| Self::find_upper_case_word(text))
+        Self::find_after_key(text)
+            .or_else(|| Self::find_upper_case_word(text))
+            .or_else(|| Self::find_set_apart(text))
+    }
+
+    /// Finds `[warn]` and `warn:`. The latter counts only where a prefix ends, because prose also
+    /// has texts like `connection error: refused`.
+    fn find_set_apart(text: &str) -> Option<Self> {
+        let mut previous = None;
+        for word in text.split_whitespace().take(WORDS_SEARCHED) {
+            let bracketed = word.strip_prefix('[').and_then(|rest| rest.split_once(']'));
+            let announced = word.strip_suffix(':').filter(|_| previous.is_none_or(ends_prefix));
+            let name = bracketed.map(|(name, _)| name).or(announced);
+            if let Some(level) = name.and_then(Self::from_name) {
+                return Some(level);
+            }
+            previous = Some(word);
+        }
+        None
     }
 
     fn find_after_key(text: &str) -> Option<Self> {
@@ -77,6 +95,12 @@ impl Level {
             .filter(|word| word.chars().all(|character| character.is_ascii_uppercase()))
             .find_map(Self::from_name)
     }
+}
+
+/// Whether a time, a program name or a bracket ends here: `12:00:01`, `app[7]:`, `(main)`.
+fn ends_prefix(word: &str) -> bool {
+    let is_time = word.contains(':') && word.starts_with(|first: char| first.is_ascii_digit());
+    is_time || word == "UTC" || word.ends_with([':', ']', ')', '|'])
 }
 
 /// Reads the word after `=` or `:`, with or without quotes.

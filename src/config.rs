@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::filter::Syntax;
+use crate::rules::{MarkColor, RuleSpec};
 use crate::sanitize::strip_controls;
 use crate::sources::{SourceKind, SourceSpec};
 
@@ -15,15 +17,37 @@ mod tests;
 
 const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 const MAX_SOURCES: usize = 64;
+const MAX_RULES: usize = 64;
 /// Stands for the standard input in place of a file name.
 const STANDARD_INPUT_ARG: &str = "-";
 const STANDARD_INPUT_NAME: &str = "stdin";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Config {
+struct Tables {
     #[serde(default, rename = "source")]
     sources: Vec<SourceTable>,
+    #[serde(default, rename = "highlight")]
+    highlights: Vec<RuleTable>,
+    #[serde(default, rename = "alert")]
+    alerts: Vec<RuleTable>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleTable {
+    pattern: String,
+    #[serde(default)]
+    regex: bool,
+    color: Option<MarkColor>,
+}
+
+/// The checked content of the config file.
+#[derive(Debug, Default)]
+pub struct Config {
+    pub sources: Vec<SourceSpec>,
+    pub highlights: Vec<RuleSpec>,
+    pub alerts: Vec<RuleSpec>,
 }
 
 #[derive(Deserialize)]
@@ -35,11 +59,8 @@ struct SourceTable {
 }
 
 /// Joins the sources of the config file with the files named on the command line.
-pub fn collect_sources(config: Option<&Path>, files: &[PathBuf]) -> Result<Vec<SourceSpec>, String> {
-    let mut specs = match config {
-        Some(path) => load(path)?,
-        None => Vec::new(),
-    };
+pub fn collect_sources(configured: Vec<SourceSpec>, files: &[PathBuf]) -> Result<Vec<SourceSpec>, String> {
+    let mut specs = configured;
     let names = file_source_names(files, &specs);
     specs.extend(files.iter().zip(names).map(|(path, name)| SourceSpec { name, kind: kind_of(path) }));
     check(&specs)?;
@@ -54,7 +75,7 @@ fn is_standard_input(path: &Path) -> bool {
     path == Path::new(STANDARD_INPUT_ARG)
 }
 
-fn load(path: &Path) -> Result<Vec<SourceSpec>, String> {
+pub fn load(path: &Path) -> Result<Config, String> {
     let explain = |reason: String| format!("{}: {reason}", path.display());
     let text = read_limited(path).map_err(explain)?;
     let base = path.parent().unwrap_or(Path::new(""));
@@ -72,9 +93,24 @@ fn read_limited(path: &Path) -> Result<String, String> {
 }
 
 /// Relative file paths are resolved against `base`, the directory of the config file.
-fn parse(text: &str, base: &Path) -> Result<Vec<SourceSpec>, String> {
-    let config: Config = toml::from_str(text).map_err(|error| error.to_string())?;
-    config.sources.into_iter().map(|table| to_spec(table, base)).collect()
+fn parse(text: &str, base: &Path) -> Result<Config, String> {
+    let tables: Tables = toml::from_str(text).map_err(|error| error.to_string())?;
+    if tables.alerts.iter().any(|rule| rule.color.is_some()) {
+        return Err("an [[alert]] has no color".into());
+    }
+    if tables.highlights.len() + tables.alerts.len() > MAX_RULES {
+        return Err(format!("at most {MAX_RULES} highlights and alerts are supported"));
+    }
+    Ok(Config {
+        sources: tables.sources.into_iter().map(|table| to_spec(table, base)).collect::<Result<_, _>>()?,
+        highlights: tables.highlights.into_iter().map(to_rule).collect(),
+        alerts: tables.alerts.into_iter().map(to_rule).collect(),
+    })
+}
+
+fn to_rule(table: RuleTable) -> RuleSpec {
+    let syntax = if table.regex { Syntax::Regex } else { Syntax::Text };
+    RuleSpec { pattern: table.pattern, syntax, color: table.color }
 }
 
 fn to_spec(table: SourceTable, base: &Path) -> Result<SourceSpec, String> {

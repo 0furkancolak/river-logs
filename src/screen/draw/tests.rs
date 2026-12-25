@@ -3,6 +3,8 @@ use ratatui::backend::TestBackend;
 
 use super::*;
 use crate::filter::{Filter, FilterSpec};
+use crate::screen::view::Prompt;
+use crate::view_options::ViewOptions;
 
 const WIDTH: u16 = 100;
 const HEIGHT: u16 = 4;
@@ -20,7 +22,7 @@ fn no_filter() -> Filter {
 }
 
 fn sample_view() -> View {
-    let mut view = View::new(&["api".into(), "web-1".into()], no_filter(), 100);
+    let mut view = View::new(&["api".into(), "web-1".into()], ViewOptions::for_test(no_filter(), 100));
     view.push(LogEntry::from_line(0, br#"{"time":"10:00","level":"warn","msg":"slow"}"#));
     view.push(LogEntry::from_line(1, b"\x1b[31mplain ERROR\x1b[0m"));
     view.push(LogEntry::notice(1, "command ended"));
@@ -41,7 +43,7 @@ fn status_shows_pause_filter_and_draft() {
     let mut view = sample_view();
     view.toggle_pause();
     view.push(LogEntry::from_line(0, b"TRACE z"));
-    view.start_editing(PatternKind::Include);
+    view.start_editing(Prompt::Include);
     view.type_character('z');
     assert!(rows(&mut view)[3].starts_with("filter: z▏"));
     view.accept_draft();
@@ -62,7 +64,7 @@ fn survives_a_tiny_terminal() {
 
 #[test]
 fn sideways_scrolling_ends_at_the_widest_visible_line() {
-    let mut view = View::new(&["a".into()], no_filter(), 100);
+    let mut view = View::new(&["a".into()], ViewOptions::for_test(no_filter(), 100));
     let long_line = format!("{}END", "x".repeat(WIDTH.into()));
     view.push(LogEntry::from_line(0, long_line.as_bytes()));
     rows(&mut view);
@@ -78,7 +80,7 @@ fn sideways_scrolling_ends_at_the_widest_visible_line() {
 
 #[test]
 fn explains_an_empty_page_after_paused_lines_were_dropped() {
-    let mut view = View::new(&["a".into()], no_filter(), 3);
+    let mut view = View::new(&["a".into()], ViewOptions::for_test(no_filter(), 3));
     view.push(LogEntry::from_line(0, b"old"));
     view.toggle_pause();
     assert_eq!(rows(&mut view)[0], "a │ old");
@@ -90,7 +92,7 @@ fn explains_an_empty_page_after_paused_lines_were_dropped() {
 
 #[test]
 fn the_explanation_of_an_empty_page_fits_a_narrow_terminal() {
-    let mut view = View::new(&["a".into()], no_filter(), 1);
+    let mut view = View::new(&["a".into()], ViewOptions::for_test(no_filter(), 1));
     view.push(LogEntry::from_line(0, b"old"));
     view.toggle_pause();
     view.push(LogEntry::from_line(0, b"new"));
@@ -113,4 +115,28 @@ fn status_shows_the_other_filter_settings_and_errors() {
     assert!(rows(&mut view)[3].starts_with("LIVE │ level: all │ exclude: a|b │ regex │ all fields │"));
     view.change_filter(|spec| spec.include = "[".into());
     assert!(rows(&mut view)[3].starts_with("bad regular expression \"[\": unclosed"));
+}
+
+#[test]
+fn marks_columns_and_bookmarks_are_visible() {
+    let mut options = ViewOptions::for_test(no_filter(), 10);
+    options.columns = vec!["status".into()];
+    let mut view = View::new(&["api".into()], options);
+    view.push(LogEntry::from_line(0, br#"{"msg":"done","status":503}"#));
+    view.move_current(crate::store::Direction::Older);
+    view.toggle_bookmark();
+    let rows = rows(&mut view);
+    assert_eq!(rows[0], "api*▶ status=503         done");
+    assert!(rows[3].contains("bookmarks: 1"), "{}", rows[3]);
+}
+
+#[test]
+fn the_timeline_has_bars_between_two_clocks() {
+    let mut view = View::new(&["api".into()], ViewOptions::for_test(no_filter(), 10));
+    view.shows_timeline = true;
+    for line in ["2026-03-04 10:00:00 INFO a", "2026-03-04 10:00:00 INFO b", "2026-03-04 10:01:00 ERROR c"] {
+        view.push(LogEntry::from_line(0, line.as_bytes()));
+    }
+    let row = &rows(&mut view)[0];
+    assert!(row.starts_with("10:00:00 █") && row.contains('▄') && row.contains("10:01:0"), "{row}");
 }

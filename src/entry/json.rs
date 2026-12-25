@@ -1,6 +1,7 @@
 use serde_json::{Map, Value};
 
-use super::{Field, Level, timestamp};
+use super::timestamp::{self, Millis};
+use super::{Field, Level};
 use crate::sanitize::strip_controls;
 
 const TIME_KEYS: [&str; 4] = ["time", "timestamp", "@timestamp", "ts"];
@@ -9,8 +10,15 @@ const MESSAGE_KEYS: [&str; 2] = ["message", "msg"];
 /// Rust's `tracing` nests the message in this object.
 const NESTED_FIELDS_KEY: &str = "fields";
 
+/// Whether the time, the level or the message is read from this field.
+#[cfg(feature = "gui")]
+pub fn is_known_key(name: &str) -> bool {
+    TIME_KEYS.contains(&name) || LEVEL_KEYS.contains(&name) || MESSAGE_KEYS.contains(&name)
+}
+
 pub struct Record {
     pub time: Option<String>,
+    pub stamp: Option<Millis>,
     pub level: Option<Level>,
     /// The level as written, when it is not one of the known ones.
     pub unknown_level: Option<String>,
@@ -29,6 +37,7 @@ pub fn recognise(line: &str) -> Option<Record> {
     let written_level = || find(&object, &LEVEL_KEYS, read_unknown_level);
     Some(Record {
         time: find(&object, &TIME_KEYS, read_time),
+        stamp: find(&object, &TIME_KEYS, read_stamp),
         level,
         unknown_level: if level.is_none() { written_level() } else { None },
         message: find(&object, &MESSAGE_KEYS, read_message)
@@ -53,6 +62,14 @@ fn read_time(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(strip_controls(text)),
         Value::Number(number) => timestamp::format_epoch(number.as_f64()?),
+        _ => None,
+    }
+}
+
+fn read_stamp(value: &Value) -> Option<Millis> {
+    match value {
+        Value::String(text) => timestamp::parse(text.trim()),
+        Value::Number(number) => timestamp::from_epoch(number.as_f64()?),
         _ => None,
     }
 }

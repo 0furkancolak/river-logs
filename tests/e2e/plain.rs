@@ -178,3 +178,55 @@ fn the_window_option_explains_how_to_get_a_window() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8(output.stderr).unwrap().contains("--features gui"));
 }
+
+#[test]
+fn a_stack_trace_follows_its_record_through_the_filter() {
+    let dir = TempDir::new();
+    let log = dir.write(
+        "a.log",
+        "INFO fine\n  detail\nERROR failed\n  at Main.java:7\n  at secret\nINFO fine again\nERROR last\n",
+    );
+    let args = ["--level", "error", "--exclude", "secret"];
+    let viewer = Viewer::start(program().args(args).arg(&log));
+    let lines = [viewer.next_line(), viewer.next_line(), viewer.next_line()];
+    assert_eq!(lines, ["a.log | ERROR failed", "a.log |   at Main.java:7", "a.log | ERROR last"]);
+
+    let viewer = Viewer::start(program().args(args).arg("--split-lines").arg(log));
+    assert_eq!([viewer.next_line(), viewer.next_line()], ["a.log | ERROR failed", "a.log | ERROR last"]);
+}
+
+#[test]
+fn shows_only_lines_with_the_wanted_field_values() {
+    let dir = TempDir::new();
+    let log = dir.write(
+        "a.log",
+        "{\"msg\":\"a\",\"status\":200}\n{\"msg\":\"b\",\"status\":500}\n{\"msg\":\"c\",\"status\":503}\nplain\n",
+    );
+    let rules = ["--where", "status=500", "-w", "status=503", "-w", "msg!=b"];
+    assert_eq!(Viewer::start(program().args(rules).arg(log)).next_line(), "a.log | c");
+}
+
+#[test]
+fn an_alert_is_written_to_the_error_output() {
+    let dir = TempDir::new();
+    let log = dir.write("a.log", "panic before the start\n");
+    let viewer = Viewer::start(program().args(["--alert", "PANIC"]).arg(&log));
+    assert_eq!(viewer.next_line(), "a.log | panic before the start");
+    std::thread::sleep(std::time::Duration::from_millis(2300));
+    append(&log, "kernel panic\n");
+    assert_eq!(viewer.next_notice(), "a.log | -- alert: kernel panic");
+}
+
+#[test]
+fn options_that_need_a_view_and_unknown_saved_filters_are_explained() {
+    for (args, reason) in [
+        (&["--sort", "a.log"][..], "need the screen or the window"),
+        (&["--columns", "status", "a.log"], "need the screen or the window"),
+        (&["--saved", "nothing", "a.log"], "no filter named \"nothing\""),
+    ] {
+        let output = program().args(args).stdin(Stdio::null()).output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains(reason), "{args:?} gave {error}");
+    }
+}

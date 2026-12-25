@@ -2,13 +2,20 @@ mod app;
 mod cli;
 mod config;
 mod entry;
+mod export;
 mod filter;
 mod labels;
+mod pattern;
 mod plain;
+mod rules;
 mod sanitize;
 mod screen;
+mod settings;
+mod similar;
 mod sources;
 mod store;
+mod timeline;
+mod view_options;
 #[cfg(feature = "gui")]
 mod window;
 mod worker;
@@ -35,7 +42,7 @@ fn run() -> Result<(), String> {
     match cli::parse(std::env::args_os().skip(1))? {
         Command::Help => print!("{}", cli::HELP),
         Command::Version => println!("river-logs {}", env!("CARGO_PKG_VERSION")),
-        Command::Follow(options) => app::follow(options)?,
+        Command::Follow(options) => app::follow(*options)?,
     }
     Ok(())
 }

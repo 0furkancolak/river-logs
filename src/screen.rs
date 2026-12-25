@@ -7,13 +7,16 @@ use std::time::{Duration, Instant};
 
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
+use ratatui::crossterm::execute;
+use ratatui::crossterm::style::Print;
 
 use crate::entry::LogEntry;
-use crate::filter::Filter;
 use crate::sources::StopFlag;
+use crate::view_options::ViewOptions;
 
 mod draw;
 mod keys;
+mod pages;
 mod view;
 
 use keys::Outcome;
@@ -22,17 +25,18 @@ use view::View;
 /// Upper limit for the delay before a key press is handled.
 const FRAME_TIME: Duration = Duration::from_millis(50);
 
+const BELL: char = '\u{7}';
+
 /// The library does not look for input at all when it may not wait.
 const INPUT_WAIT: Duration = Duration::from_millis(1);
 
 pub fn run(
     entries: &Receiver<LogEntry>,
     names: &[String],
-    filter: Filter,
-    max_lines: usize,
+    options: ViewOptions,
     stop: &StopFlag,
 ) -> io::Result<()> {
-    let mut view = View::new(names, filter, max_lines);
+    let mut view = View::new(names, options);
     let mut terminal = ratatui::try_init()?;
     let result = show(&mut terminal, &mut view, entries, stop);
     let cursor_shown = terminal.show_cursor();
@@ -53,6 +57,9 @@ fn show(
     while !stop.load(Ordering::Relaxed) {
         if is_outdated {
             terminal.draw(|frame| draw::draw(frame, view))?;
+            if view.take_signal() {
+                execute!(io::stdout(), Print(BELL))?;
+            }
         }
         let has_new_lines = collect_for_one_frame(view, entries);
         let input = handle_input(view)?;

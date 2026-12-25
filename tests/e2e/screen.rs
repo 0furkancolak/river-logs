@@ -4,7 +4,8 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Stdio};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -31,9 +32,17 @@ struct ScreenViewer {
 
 impl ScreenViewer {
     fn start(args: &[&str]) -> Self {
+        Self::start_command(program().args(args))
+    }
+
+    fn start_with_settings(args: &[&str], settings: &Path) -> Self {
+        Self::start_command(program().args(args).env("XDG_CONFIG_HOME", settings))
+    }
+
+    fn start_command(command: &mut Command) -> Self {
         let (controller, terminal) = open_terminal();
         let end = || Stdio::from(terminal.try_clone().unwrap());
-        let child = program().args(args).stdin(end()).stdout(end()).stderr(end()).spawn().unwrap();
+        let child = command.stdin(end()).stdout(end()).stderr(end()).spawn().unwrap();
         Self::attach(child, controller, terminal)
     }
 
@@ -223,4 +232,22 @@ fn a_signal_after_the_terminal_closed_ends_the_program_too() {
         // The program may already have noticed the closed terminal.
         let _ = kill_process(Pid::from_child(child), Signal::HUP);
     });
+}
+
+#[test]
+fn a_saved_filter_is_there_after_a_restart() {
+    let dir = TempDir::new();
+    let log = dir.write("a.log", "alpha\nbeta\n");
+    let log = log.to_str().unwrap();
+    let mut viewer = ScreenViewer::start_with_settings(&[log], &dir.path("config"));
+    viewer.wait_for("beta");
+    viewer.press("/alp\rSmine\r");
+    viewer.wait_for("filter saved as mine");
+    viewer.press("q");
+    assert!(wait_for_exit(&mut viewer.child).success());
+
+    let viewer = ScreenViewer::start_with_settings(&["--saved", "mine", log], &dir.path("config"));
+    viewer.wait_for("filter: alp");
+    viewer.wait_for("alpha");
+    assert!(!viewer.picture().contains("beta"));
 }
