@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=river-logs
+Comment=Follow several log files and commands in one window
+Comment[tr]=Birden çok log dosyasını ve komutu tek pencerede izler
+Exec=river-logs --gui %F
+Icon=river-logs
+Terminal=false
+Categories=Development;Utility;
+Keywords=log;logs;tail;
+StartupWMClass=river-logs

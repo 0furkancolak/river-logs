@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16283A"/>
+      <stop offset="1" stop-color="#0A1017"/>
+    </linearGradient>
+    <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2DD4EE"/>
+      <stop offset="1" stop-color="#5EEAF7"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#night)"/>
+  <g fill="none" stroke-linecap="round" stroke-width="92">
+    <path d="M754 268 C754 430 572 440 532 580" stroke="#FB7185"/>
+    <path d="M270 268 C270 430 480 440 508 606" stroke="#A78BFA"/>
+    <path d="M540 252 C430 390 606 460 520 610 C468 700 480 730 530 782" stroke="url(#river)"/>
+  </g>
+</svg>

@@ -1,0 +1,33 @@
+[package]
+name = "river-logs"
+version = "0.1.0"
+edition = "2024"
+description = "Follows several log files and commands on one screen"
+license = "MIT"
+repository = "https://github.com/0furkancolak/river-logs"
+readme = "README.md"
+keywords = ["log", "logs", "tail", "viewer", "tui"]
+categories = ["command-line-utilities", "development-tools"]
+publish = false
+
+[dependencies]
+crossterm = { version = "0.29", features = ["use-dev-tty"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+gpui = { version = "0.3.0", default-features = false, optional = true }
+gpui-component = { version = "1.1.0", optional = true }
+gpui-kit-assets = { version = "1.1.0", default-features = false, features = ["bundled"], optional = true }
+gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"], optional = true }
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
+regex = { version = "1.13.2", default-features = false, features = ["std", "unicode", "perf"] }
+rustix = { version = "1.1.7", features = ["process"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+signal-hook = "0.3"
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+
+[dev-dependencies]
+rustix = { version = "1.1.7", features = ["process", "pty", "stdio", "termios"] }
+
+[features]
+# The window needs many more dependencies, so it is built only on request.
+gui = ["dep:gpui", "dep:gpui-component", "dep:gpui-kit-assets", "dep:gpui_platform"]
