@@ -1,6 +1,8 @@
 //! The window. Everything that needs a display is in this module.
 
+use std::cell::RefCell;
 use std::io::Write;
+use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 
 use gpui::{
@@ -10,8 +12,10 @@ use gpui::{actions, px, size};
 use gpui_component::Root;
 
 use crate::entry::LogEntry;
-use crate::filter::Filter;
+use crate::filter::{Filter, FilterSpec};
+use crate::settings::{SettingsFile, WindowSettings};
 use crate::sources::{Sources, StopFlag};
+use crate::view_options::ViewOptions;
 
 /// Names a key together with Cmd on macOS and Ctrl elsewhere.
 macro_rules! command_key {
@@ -20,20 +24,27 @@ macro_rules! command_key {
     };
 }
 
+mod arms;
+mod command_row;
+mod conditions;
+mod detail_lines;
 mod details;
 mod empty;
-mod filter_bar;
+mod groups;
+mod icons;
 mod log_list;
 mod log_row;
 mod main_view;
-mod sidebar;
+mod map;
+mod overview;
+mod river;
 mod state;
 mod status_bar;
 mod text;
 mod theme;
-mod toolbar;
 
-use main_view::MainView;
+use icons::Icons;
+use main_view::{Feed, MainView};
 use state::WindowState;
 
 const TITLE: &str = "river-logs";
@@ -42,14 +53,16 @@ const WINDOW_HEIGHT: f32 = 760.0;
 const MIN_WIDTH: f32 = 600.0;
 const MIN_HEIGHT: f32 = 400.0;
 
-actions!(river_logs, [Quit, FocusFilter, FocusExclusion, Dismiss, TogglePause, ToggleSources]);
+actions!(
+    river_logs,
+    [Quit, FocusFilter, FocusExclusion, Dismiss, TogglePause, ToggleSaved, ToggleGroups, ToggleLanes, Export]
+);
 
 pub struct Setup {
     pub sources: Sources,
     pub entries: Receiver<LogEntry>,
     pub names: Vec<String>,
-    pub filter: Filter,
-    pub max_lines: usize,
+    pub view: ViewOptions,
     pub stop: StopFlag,
 }
 
@@ -64,7 +77,7 @@ pub fn check_display() -> Result<(), String> {
 
 /// Shows the window until it is closed. On macOS the program may end inside this call.
 pub fn run(setup: Setup) {
-    gpui_platform::application().with_assets(gpui_kit_assets::Assets).run(move |cx| {
+    gpui_platform::application().with_assets(Icons).run(move |cx| {
         gpui_component::init(cx);
         bind_keys(cx);
         cx.set_menus([Menu::new(TITLE).items([MenuItem::action("Quit", Quit)])]);
@@ -72,25 +85,31 @@ pub fn run(setup: Setup) {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
 
         let source_states = setup.sources.states();
+        let settings = setup.view.settings.clone();
+        let (view, saved) = restore(setup.view, &setup.names);
+        let size = saved.size;
+        let current = Rc::new(RefCell::new(saved.clone()));
+        let remembered = current.clone();
         // Dropping the sources waits until their commands are gone. Nothing after `run` is certain
         // to happen, so this is the place for it.
         let mut sources = Some(setup.sources);
         cx.on_app_quit(move |_| {
             drop(sources.take());
+            remember(&settings, &saved, &remembered.borrow());
             async {}
         })
         .detach();
 
-        let state = WindowState::new(setup.names, setup.filter, setup.max_lines);
-        let (entries, stop) = (setup.entries, setup.stop);
-        let opened = cx.open_window(window_options(cx), move |window, cx| {
-            let view = cx.new(|cx| MainView::new(state, entries, source_states, stop, window, cx));
+        let settings = view.settings.clone();
+        let state = WindowState::new(setup.names, view);
+        let feed = Feed { entries: setup.entries, source_states, stop: setup.stop };
+        let opened = cx.open_window(window_options(size, cx), move |window, cx| {
+            let view = cx.new(|cx| MainView::new(state, feed, settings, current, window, cx));
             cx.new(|cx| Root::new(view, window, cx))
         });
         cx.spawn(async move |cx| {
             if let Err(error) = opened.await {
-                // Unlike eprintln, this does not panic when the terminal is gone.
-                let _ = writeln!(std::io::stderr(), "river-logs: cannot open a window: {error}");
+                report(&format!("cannot open a window: {error}"));
                 cx.update(|cx| cx.quit());
             }
         })
@@ -99,8 +118,44 @@ pub fn run(setup: Setup) {
     });
 }
 
-fn window_options(cx: &App) -> WindowOptions {
-    let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
+/// Takes over the filter and the columns of the last time, unless the command line has its own.
+fn restore(mut view: ViewOptions, names: &[String]) -> (ViewOptions, WindowSettings) {
+    let saved = match view.settings.read() {
+        Ok(settings) => settings.window,
+        Err(reason) => {
+            report(&reason);
+            WindowSettings::default()
+        }
+    };
+    if *view.filter.spec() == FilterSpec::default()
+        && let Ok(filter) = Filter::compile(saved.filter.to_spec(names))
+    {
+        view.filter = filter;
+    }
+    if view.columns.is_empty() {
+        view.columns.clone_from(&saved.columns);
+    }
+    (view, saved)
+}
+
+fn remember(settings: &SettingsFile, before: &WindowSettings, now: &WindowSettings) {
+    if before == now {
+        return;
+    }
+    if let Err(reason) = settings.change(|settings| settings.window = now.clone()) {
+        report(&reason);
+    }
+}
+
+fn report(message: &str) {
+    // Unlike eprintln, this does not panic when the terminal is gone.
+    let _ = writeln!(std::io::stderr(), "river-logs: {message}");
+}
+
+fn window_options(remembered_size: Option<(f32, f32)>, cx: &App) -> WindowOptions {
+    let (width, height) = remembered_size.unwrap_or((WINDOW_WIDTH, WINDOW_HEIGHT));
+    let wanted = size(px(width.max(MIN_WIDTH)), px(height.max(MIN_HEIGHT)));
+    let bounds = Bounds::centered(None, wanted, cx);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(MIN_WIDTH), px(MIN_HEIGHT))),
@@ -117,7 +172,10 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(command_key!("f"), FocusFilter, view),
         KeyBinding::new(command_key!("shift-f"), FocusExclusion, view),
         KeyBinding::new(command_key!("p"), TogglePause, view),
-        KeyBinding::new(command_key!("b"), ToggleSources, view),
+        KeyBinding::new(command_key!("o"), ToggleSaved, view),
+        KeyBinding::new(command_key!("g"), ToggleGroups, view),
+        KeyBinding::new(command_key!("l"), ToggleLanes, view),
+        KeyBinding::new(command_key!("s"), Export, view),
         KeyBinding::new("escape", Dismiss, view),
     ]);
     log_list::bind_keys(cx);

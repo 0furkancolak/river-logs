@@ -1,6 +1,6 @@
-//! How many of the lines in memory belong to each level and source.
+//! How many of the records in memory belong to each level and source.
 
-use crate::entry::{Level, LogEntry, SourceId};
+use crate::entry::{Level, SourceId};
 
 pub struct Counts {
     by_level: [usize; Level::ALL.len()],
@@ -12,16 +12,16 @@ impl Counts {
         Self { by_level: [0; Level::ALL.len()], by_source: vec![0; sources] }
     }
 
-    pub fn add(&mut self, entry: &LogEntry) {
-        self.by_source[entry.source] += 1;
-        if let Some(level) = entry.level {
+    pub fn add(&mut self, source: SourceId, level: Option<Level>) {
+        self.by_source[source] += 1;
+        if let Some(level) = level {
             self.by_level[level as usize] += 1;
         }
     }
 
-    pub fn remove(&mut self, entry: &LogEntry) {
-        self.by_source[entry.source] -= 1;
-        if let Some(level) = entry.level {
+    pub fn remove(&mut self, source: SourceId, level: Option<Level>) {
+        self.by_source[source] -= 1;
+        if let Some(level) = level {
             self.by_level[level as usize] -= 1;
         }
     }

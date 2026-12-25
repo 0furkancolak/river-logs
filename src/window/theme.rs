@@ -1,12 +1,13 @@
 //! The colors and sizes of the window, in a light and a dark version.
 
 use gpui::{App, Hsla, Pixels, Window, px, rgb};
-use gpui_component::{ActiveTheme, IconName, Theme, ThemeMode};
+use gpui_component::{ActiveTheme, Theme, ThemeMode};
 
 use crate::entry::{Level, SourceId};
+use crate::rules::MarkColor;
 use crate::sources::SourceState;
+use crate::timeline::Severity;
 
-pub const TITLE_SIZE: Pixels = px(20.0);
 pub const SECTION_SIZE: Pixels = px(14.0);
 pub const BODY_SIZE: Pixels = px(13.0);
 pub const SMALL_SIZE: Pixels = px(12.0);
@@ -25,8 +26,11 @@ pub struct Palette {
     pub border: Hsla,
     pub text: Hsla,
     pub muted: Hsla,
+    /// Cyan: what can be pressed or is chosen.
     pub accent: Hsla,
     pub on_accent: Hsla,
+    /// Violet: what the user added, such as bookmarks and conditions.
+    pub own: Hsla,
     pub success: Hsla,
     pub warning: Hsla,
     pub error: Hsla,
@@ -39,35 +43,37 @@ fn color(hex: u32) -> Hsla {
 }
 
 impl Palette {
-    fn light() -> Self {
+    fn dark() -> Self {
         Self {
-            ground: color(0xF7F8FA),
-            surface: color(0xFFFFFF),
-            border: color(0xE4E7EC),
-            text: color(0x1A1D23),
-            muted: color(0x667085),
-            accent: color(0x3B6FF5),
-            on_accent: color(0xFFFFFF),
-            success: color(0x16A34A),
-            warning: color(0xD97706),
-            error: color(0xDC2626),
-            sources: [0x0891B2, 0x9333EA, 0x0D9488, 0xDB2777, 0x4F46E5, 0x65A30D].map(color),
+            ground: color(0x0A1017),
+            surface: color(0x101923),
+            border: color(0x1E2C3A),
+            text: color(0xE2ECF4),
+            muted: color(0x8699AC),
+            accent: color(0x2DD4EE),
+            on_accent: color(0x04222A),
+            own: color(0xA78BFA),
+            success: color(0x4ADE80),
+            warning: color(0xFBBF24),
+            error: color(0xFB7185),
+            sources: [0x38BDF8, 0xC084FC, 0x2DD4BF, 0xF472B6, 0x818CF8, 0xA3E635].map(color),
         }
     }
 
-    fn dark() -> Self {
+    fn light() -> Self {
         Self {
-            ground: color(0x15171C),
-            surface: color(0x1D2027),
-            border: color(0x2C313B),
-            text: color(0xE8EAED),
-            muted: color(0x98A1B0),
-            accent: color(0x6C93FF),
-            on_accent: color(0x15171C),
-            success: color(0x4ADE80),
-            warning: color(0xFBBF24),
-            error: color(0xF87171),
-            sources: [0x22D3EE, 0xC084FC, 0x2DD4BF, 0xF472B6, 0x818CF8, 0xA3E635].map(color),
+            ground: color(0xFFFFFF),
+            surface: color(0xF0F6F9),
+            border: color(0xD2DFE7),
+            text: color(0x0F2230),
+            muted: color(0x546979),
+            accent: color(0x0E7490),
+            on_accent: color(0xFFFFFF),
+            own: color(0x7C3AED),
+            success: color(0x15803D),
+            warning: color(0xB45309),
+            error: color(0xE11D48),
+            sources: [0x0284C7, 0x9333EA, 0x0F766E, 0xDB2777, 0x4F46E5, 0x4D7C0F].map(color),
         }
     }
 
@@ -88,6 +94,26 @@ impl Palette {
         }
     }
 
+    pub fn severity(&self, severity: Severity) -> Hsla {
+        match severity {
+            Severity::Error => self.error,
+            Severity::Warning => self.warning,
+            Severity::Info => self.accent,
+            Severity::Other => self.muted.opacity(0.6),
+        }
+    }
+
+    pub fn mark(&self, color: MarkColor) -> Hsla {
+        match color {
+            MarkColor::Magenta => self.sources[3],
+            MarkColor::Cyan => self.accent,
+            MarkColor::Green => self.success,
+            MarkColor::Yellow => self.warning,
+            MarkColor::Blue => self.sources[4],
+            MarkColor::Red => self.error,
+        }
+    }
+
     pub fn state(&self, state: SourceState) -> Hsla {
         match state {
             SourceState::Starting | SourceState::Ended => self.muted,
@@ -102,22 +128,14 @@ pub fn tint(color: Hsla) -> Hsla {
     color.opacity(TINT)
 }
 
-pub fn level_icon(level: Level) -> IconName {
-    match level {
-        Level::Trace | Level::Debug => IconName::SquareTerminal,
-        Level::Info => IconName::Info,
-        Level::Warn => IconName::TriangleAlert,
-        Level::Error | Level::Fatal => IconName::CircleAlert,
-    }
-}
-
-pub fn follow_system(window: &mut Window, cx: &mut App) {
-    set_mode(ThemeMode::from(window.appearance()), cx);
-}
-
-/// Lasts until the system changes its own setting.
-pub fn toggle_mode(cx: &mut App) {
-    set_mode(if cx.theme().is_dark() { ThemeMode::Light } else { ThemeMode::Dark }, cx);
+/// Uses the colors the user chose, or those of the system.
+pub fn apply(chosen_dark: Option<bool>, window: &Window, cx: &mut App) {
+    let mode = match chosen_dark {
+        Some(true) => ThemeMode::Dark,
+        Some(false) => ThemeMode::Light,
+        None => ThemeMode::from(window.appearance()),
+    };
+    set_mode(mode, cx);
 }
 
 fn set_mode(mode: ThemeMode, cx: &mut App) {
@@ -149,7 +167,7 @@ fn recolor(theme: &mut Theme, palette: &Palette) {
     theme.radius_lg = CARD_RADIUS;
     theme.shadow = false;
 
-    theme.background = palette.surface;
+    theme.background = palette.ground;
     theme.foreground = palette.text;
     theme.border = palette.border;
     theme.input = palette.border;

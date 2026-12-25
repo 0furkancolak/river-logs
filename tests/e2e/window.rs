@@ -25,8 +25,15 @@ fn the_window_stays_open_and_leaves_no_command_behind() {
     let script = format!("echo $$ > {}; exec sleep 300", pid_file.display());
     let config =
         dir.write("s.toml", &format!("[[source]]\nname = 'job'\ncommand = ['sh', '-c', '{script}']\n"));
-    let mut viewer =
-        program().arg("--gui").arg("-c").arg(config).stdin(Stdio::null()).spawn().map(StopOnDrop).unwrap();
+    let mut viewer = program()
+        .arg("--gui")
+        .arg("-c")
+        .arg(config)
+        .env("XDG_CONFIG_HOME", dir.path("config"))
+        .stdin(Stdio::null())
+        .spawn()
+        .map(StopOnDrop)
+        .unwrap();
     wait_until("the command runs", || fs::read_to_string(&pid_file).is_ok_and(|pid| pid.ends_with('\n')));
     std::thread::sleep(std::time::Duration::from_secs(2));
     if let Some(status) = viewer.0.try_wait().unwrap() {

@@ -1,5 +1,7 @@
 //! Shorter forms of texts for small places.
 
+use crate::entry::timestamp::{self, Millis};
+
 #[cfg(test)]
 mod tests;
 
@@ -19,6 +21,22 @@ pub fn clock(time: &str) -> &str {
     let clock = if clock.is_empty() { time } else { clock };
     let end = clock.find(['Z', '+']).filter(|_| is_dated).unwrap_or(clock.len());
     shorten(&clock[..end], CLOCK_CHARS)
+}
+
+/// The time of day in UTC: `23:34:03.120`.
+pub fn clock_of(moment: Millis) -> String {
+    timestamp::format_clock(moment)
+}
+
+/// The time of day without fractions, for places that show rough moments.
+pub fn minute_clock(moment: Millis) -> String {
+    let mut clock = clock_of(moment);
+    clock.truncate("23:34:03".len());
+    clock
+}
+
+pub fn skip_chars(text: &str, count: usize) -> &str {
+    text.char_indices().nth(count).map_or("", |(start, _)| &text[start..])
 }
 
 pub fn shorten(text: &str, max_chars: usize) -> &str {
