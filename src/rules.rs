@@ -67,6 +67,11 @@ impl Highlighter {
         specs.iter().enumerate().map(with_color).collect::<Result<_, _>>().map(Self)
     }
 
+    #[cfg(feature = "gui")]
+    pub fn extend(&mut self, more: Self) {
+        self.0.extend(more.0);
+    }
+
     /// The marks of `text` from left to right. Where some overlap, the search and then the first
     /// rule win.
     pub fn marks_in(&self, filter: &Filter, text: &str) -> Vec<(Range<usize>, Mark)> {
@@ -105,6 +110,13 @@ impl AlertWatch {
     pub fn compile(specs: &[RuleSpec]) -> Result<Self, String> {
         let patterns = specs.iter().map(compile).collect::<Result<_, _>>()?;
         Ok(Self { patterns, started: Instant::now(), last_signal: None })
+    }
+
+    /// Also starts anew, because the lines that new sources already have are not news.
+    #[cfg(feature = "gui")]
+    pub fn extend(&mut self, more: Self) {
+        self.patterns.extend(more.patterns);
+        self.started = more.started;
     }
 
     #[cfg(all(test, feature = "gui"))]

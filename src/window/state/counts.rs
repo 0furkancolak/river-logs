@@ -12,6 +12,10 @@ impl Counts {
         Self { by_level: [0; Level::ALL.len()], by_source: vec![0; sources] }
     }
 
+    pub fn add_source(&mut self) {
+        self.by_source.push(0);
+    }
+
     pub fn add(&mut self, source: SourceId, level: Option<Level>) {
         self.by_source[source] += 1;
         if let Some(level) = level {

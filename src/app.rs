@@ -23,7 +23,9 @@ use crate::{config, plain, screen, worker};
 pub fn follow(options: Options) -> Result<(), String> {
     let Config { sources, mut highlights, mut alerts } =
         options.config.as_deref().map_or_else(|| Ok(Config::default()), config::load)?;
-    let specs = config::collect_sources(sources, &options.files)?;
+    let has_sources = options.config.is_some() || !options.files.is_empty();
+    // Without any, the window asks for them.
+    let specs = if has_sources { config::collect_sources(sources, &options.files)? } else { Vec::new() };
     let names: Vec<String> = specs.iter().map(|spec| spec.name.clone()).collect();
     let syntax = options.filter.syntax;
     let to_rule = |pattern: String| RuleSpec { pattern, syntax, color: None };
@@ -55,25 +57,27 @@ pub fn follow(options: Options) -> Result<(), String> {
     }
 
     let stop = stop_on_signals().map_err(|error| format!("cannot handle signals: {error}"))?;
-    let (sources, entries) = Sources::start(specs, options.initial_lines, stop.clone())
+    let (mut sources, entries) = Sources::start(specs, options.initial_lines, stop.clone())
         .map_err(|error| format!("cannot start the sources: {error}"))?;
 
     let is_stopped = || stop.load(Ordering::Relaxed);
     let result = match output {
-        Output::Plain => {
-            let options = PlainOptions { filter: view.filter, joining: view.joining, alerts: view.alerts };
-            worker::run(is_stopped, move || plain::run(&entries, &names, options))
-        }
-        Output::Screen => {
-            // A closed terminal sends no signal when it is not the controlling one.
-            let must_end = || is_stopped() || !io::stdout().is_terminal();
-            let stop = stop.clone();
-            worker::run(must_end, move || screen::run(&entries, &names, view, &stop))
-        }
         #[cfg(feature = "gui")]
         Output::Window => {
             window::run(window::Setup { sources, entries, names, view, stop });
             return Ok(());
+        }
+        Output::Plain => {
+            sources.accept_no_more();
+            let options = PlainOptions { filter: view.filter, joining: view.joining, alerts: view.alerts };
+            worker::run(is_stopped, move || plain::run(&entries, &names, options))
+        }
+        Output::Screen => {
+            sources.accept_no_more();
+            // A closed terminal sends no signal when it is not the controlling one.
+            let must_end = || is_stopped() || !io::stdout().is_terminal();
+            let stop = stop.clone();
+            worker::run(must_end, move || screen::run(&entries, &names, view, &stop))
         }
     };
     drop(sources);

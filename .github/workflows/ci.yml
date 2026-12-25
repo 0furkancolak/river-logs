@@ -23,4 +23,4 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-dev libwayland-dev libfontconfig-dev xvfb
       - run: cargo clippy --locked --all-targets --features gui -- -D warnings
-      - run: xvfb-run -a cargo test --locked --features gui -- --include-ignored
+      - run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features gui -- --include-ignored

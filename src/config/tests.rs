@@ -93,3 +93,27 @@ fn reads_highlights_and_alerts() {
         assert!(error.contains(reason), "{text:?} gave {error:?}");
     }
 }
+
+#[test]
+fn opens_more_files_and_config_files_with_distinct_names() {
+    let dir = std::env::temp_dir().join(format!("river-logs-open-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let write = |name: &str, text: &str| {
+        std::fs::write(dir.join(name), text).unwrap();
+        dir.join(name)
+    };
+    let (log, other) = (write("a.log", ""), write("b.log", ""));
+    let config = write("s.toml", "[[source]]\nname = 'b.log'\nfile = 'c'\n[[alert]]\npattern = 'x'\n");
+    let result = open_more(&["a.log".into()], &[log.clone(), other.clone(), config.clone()]);
+    let twice = open_more(&["b.log".into()], &[config]).unwrap_err();
+    let missing = open_more(&[], &[dir.join("missing")]).unwrap_err();
+    let directory = open_more(&[], std::slice::from_ref(&dir)).unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let opened = result.unwrap();
+    let names: Vec<&str> = opened.sources.iter().map(|spec| spec.name.as_str()).collect();
+    assert_eq!(names, ["b.log", log.to_str().unwrap(), other.to_str().unwrap()]);
+    assert_eq!(opened.alerts.len(), 1);
+    assert!(twice.contains("twice"));
+    assert!(missing.contains("is not a file") && directory.contains("is not a file"));
+}

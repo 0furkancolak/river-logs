@@ -1,6 +1,7 @@
 //! Connects the state, the arriving lines and the parts of the window.
 
 use std::cell::RefCell;
+use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
@@ -9,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
 use gpui::{
-    ClipboardItem, Context, Entity, FocusHandle, Pixels, SharedString, Task, UniformListScrollHandle, Window,
+    AnyElement, ClipboardItem, Context, Entity, FocusHandle, Pixels, SharedString, Task,
+    UniformListScrollHandle, Window,
 };
 use gpui::{div, font, px};
 use gpui_component::ActiveTheme;
@@ -22,14 +24,15 @@ use super::river::RiverPointer;
 use super::state::WindowState;
 use super::theme::{self, BODY_SIZE, Palette};
 use super::{
-    Dismiss, Export, FocusExclusion, FocusFilter, ToggleGroups, ToggleLanes, TogglePause, ToggleSaved,
+    Dismiss, Export, FocusExclusion, FocusFilter, OpenFiles, ToggleGroups, ToggleLanes, TogglePause,
+    ToggleSaved,
 };
 use crate::entry::LogEntry;
 use crate::export::{self, Existing};
 use crate::filter::FilterSpec;
 use crate::rules::Alert;
 use crate::settings::{SavedFilter, SettingsFile, WindowSettings};
-use crate::sources::{SharedState, StopFlag};
+use crate::sources::{SharedState, SourceKind, Sources, StopFlag};
 
 pub const KEY_CONTEXT: &str = "RiverLogs";
 
@@ -71,12 +74,24 @@ pub enum ListLayout {
 pub struct Feed {
     pub entries: Receiver<LogEntry>,
     pub source_states: Vec<SharedState>,
+    /// Taken away when the program ends.
+    pub sources: Rc<RefCell<Option<Sources>>>,
     pub stop: StopFlag,
+}
+
+impl Feed {
+    pub fn start(&mut self, kind: SourceKind) -> io::Result<()> {
+        if let Some(sources) = self.sources.borrow_mut().as_mut() {
+            sources.add(kind)?;
+            self.source_states = sources.states();
+        }
+        Ok(())
+    }
 }
 
 pub struct MainView {
     pub state: WindowState,
-    feed: Feed,
+    pub feed: Feed,
     pub settings: SettingsFile,
     /// Written to the settings when the program ends.
     remembered: Rc<RefCell<WindowSettings>>,
@@ -85,6 +100,9 @@ pub struct MainView {
     pub include_input: Entity<InputState>,
     pub exclude_input: Entity<InputState>,
     pub name_input: Entity<InputState>,
+    pub path_input: Entity<InputState>,
+    /// Whether the path input is shown although there are sources.
+    pub asks_for_path: bool,
     pub list_focus: FocusHandle,
     pub scroll: UniformListScrollHandle,
     was_at_end: bool,
@@ -136,6 +154,13 @@ impl MainView {
             }
         })
         .detach();
+        let path_input = text_input("or type a path, such as /var/log/system.log", "", window, cx);
+        cx.subscribe_in(&path_input, window, |this, _, event: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = event {
+                this.open_typed_path(window, cx);
+            }
+        })
+        .detach();
         let list_focus = cx.focus_handle();
         list_focus.focus(window, cx);
         cx.spawn_in(window, async move |this, cx| {
@@ -154,6 +179,8 @@ impl MainView {
             include_input,
             exclude_input,
             name_input,
+            path_input,
+            asks_for_path: false,
             list_focus,
             scroll: UniformListScrollHandle::new(),
             was_at_end: true,
@@ -468,7 +495,10 @@ impl MainView {
     }
 
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.shelf.take().is_some() || !self.list_focus.is_focused(window) {
+        if std::mem::take(&mut self.asks_for_path)
+            || self.shelf.take().is_some()
+            || !self.list_focus.is_focused(window)
+        {
             self.list_focus.focus(window, cx);
         } else if self.groups.take().is_some() {
         } else if self.state.shows_details {
@@ -477,6 +507,25 @@ impl MainView {
             self.state.clear_selection();
         }
         cx.notify();
+    }
+
+    /// What is between the river and the log.
+    fn render_control_rows(
+        &self,
+        width: WindowWidth,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut rows = vec![
+            self.render_arms(width, cx).into_any_element(),
+            self.render_command_row(width, window, cx).into_any_element(),
+        ];
+        rows.extend(self.render_path_row(cx).map(IntoElement::into_any_element));
+        rows.extend(self.render_shelf(cx).map(IntoElement::into_any_element));
+        rows.extend(self.render_conditions(cx).map(IntoElement::into_any_element));
+        rows.extend(self.render_filter_error(cx).map(IntoElement::into_any_element));
+        rows.extend(self.render_alert(cx).map(IntoElement::into_any_element));
+        rows
     }
 
     /// Breaks the open details for the current width of the list.
@@ -537,7 +586,10 @@ impl Render for MainView {
         self.note_settings(window);
         let palette = Palette::of(cx);
         let width = WindowWidth::of(window);
+        let has_sources = !self.state.names.is_empty();
+        let rows = if has_sources { self.render_control_rows(width, window, cx) } else { Vec::new() };
         let content = match &self.groups {
+            _ if !has_sources => self.render_start(cx).into_any_element(),
             Some(groups) => self.render_groups(groups, cx).into_any_element(),
             None => self.render_log(width, window, cx).into_any_element(),
         };
@@ -561,14 +613,10 @@ impl Render for MainView {
             .on_action(cx.listener(|this, _: &ToggleGroups, _, cx| this.toggle_groups(cx)))
             .on_action(cx.listener(|this, _: &ToggleLanes, _, cx| this.toggle_layout(cx)))
             .on_action(cx.listener(|this, _: &Export, _, cx| this.export(cx)))
+            .on_action(cx.listener(|this, _: &OpenFiles, window, cx| this.choose_files(window, cx)))
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.dismiss(window, cx)))
             .child(self.render_river(width, cx))
-            .child(self.render_arms(width, cx))
-            .child(self.render_command_row(width, window, cx))
-            .children(self.render_shelf(cx))
-            .children(self.render_conditions(cx))
-            .children(self.render_filter_error(cx))
-            .children(self.render_alert(cx))
+            .children(rows)
             .child(content)
             .child(self.render_status_bar(cx))
     }

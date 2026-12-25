@@ -1,4 +1,8 @@
+<img src="assets/logo/logo.svg" width="128" alt="river-logs logosu">
+
 # river-logs
+
+[English](README.en.md)
 
 Birden çok log dosyasını ve komutun çıktısını aynı anda izler, hepsini tek ekranda birleştirir.
 
@@ -18,13 +22,31 @@ Birden çok log dosyasını ve komutun çıktısını aynı anda izler, hepsini 
 
 Açık tema, her kaynak kendi şeridinde ve bir zaman aralığı seçili: [docs/ekran.png](docs/ekran.png)
 
-## Çalıştırma
+## Kurulum
 
-Rust'ın güncel kararlı sürümü yeterlidir.
+Hazır paketler [Releases](https://github.com/0furkancolak/river-logs/releases) sayfasında yer alacak, henüz yayımlanmış
+bir sürüm yok.
+
+- **macOS (Apple Silicon):** `.zip` dosyasını açıp `river-logs.app` uygulamasını Applications klasörüne
+  taşıyabilirsiniz. Çift tıklayınca pencere açılır ve izlenecek dosyaları sorar. Terminalde kullanmak için aynı
+  klasördeki `river-logs` programını `PATH` üzerindeki bir dizine koyabilirsiniz. Paket Apple tarafından
+  onaylanmamışsa macOS ilk açılışı engeller; Sistem Ayarları → Gizlilik ve Güvenlik altından izin verebilirsiniz.
+- **Linux (x86_64):** `.tar.gz` dosyasını açıp `river-logs` programını `~/.local/bin` altına, `share` klasörünün
+  içeriğini `~/.local/share` altına kopyalayabilirsiniz. Pencere uygulama menüsünde görünür.
+
+Kaynak koddan kurmak için Rust 1.101 ya da daha yenisi gerekir:
 
 ```sh
-cargo build --release
-./target/release/river-logs /var/log/syslog uygulama.log
+cargo install --path . --locked                  # terminal ekranı
+cargo install --path . --locked --features gui   # terminal ekranı ve pencere
+```
+
+Paketi kendiniz üretmek için `packaging/package.sh` betiğini çalıştırabilirsiniz, sonuç `dist/` altında oluşur.
+
+## Çalıştırma
+
+```sh
+river-logs /var/log/syslog uygulama.log
 ```
 
 Komut izlemek için kaynakları bir TOML dosyasında tanımlayabilirsiniz:
@@ -83,12 +105,15 @@ satırları stdout'a gider.
 
 ### Pencere
 
-Pencere çok sayıda ek bağımlılık getirdiği için ayrı bir özelliktir ve Rust 1.101 ya da daha yenisini ister:
+Pencere çok sayıda ek bağımlılık getirdiği için ayrı bir özelliktir (`--features gui`), hazır paketlerde vardır:
 
 ```sh
-cargo install --path . --features gui
 river-logs --gui --config kaynaklar.toml
+river-logs --gui
 ```
+
+Kaynak verilmezse pencere log dosyası ya da TOML dosyası seçtirir. Dosya yolunu kutuya da yazabilirsiniz. Pencere
+açıkken `Ctrl-Shift-O` ya da kolların sonundaki `+` düğmesi yeni kaynak ekler.
 
 Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconfig-dev`, çalıştırmak için bir Vulkan sürücüsü
 (`mesa-vulkan-drivers`) gerekir. macOS'ta Xcode komut satırı araçları yeterli olmalıdır, ancak bu denenmedi.
@@ -125,6 +150,7 @@ Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconf
 | `N`, `Shift-N` | Sonraki ve önceki eşleşmeye atlar |
 | `B` | Satırı işaretler ya da işareti kaldırır. `]` ve `[` işaretler arasında atlar |
 | `Ctrl-G`, `Ctrl-L` | Kalıplar ve şeritler |
+| `Ctrl-Shift-O` | Dosya açar |
 | `Ctrl-O`, `Ctrl-S` | Kayıtlı filtreler, dosyaya aktarma |
 | `Ctrl-F`, `Ctrl-Shift-F` | Arama ve hariç tutma kutusuna geçer |
 | `Esc` | Kutudan listeye döner, sonra kalıpları, sonra ayrıntıları kapatır, sonra seçimi kaldırır |
@@ -152,7 +178,8 @@ Uzun seçeneklerin değerini boşlukla ya da `=` ile verebilirsiniz (`--level wa
 | `--highlight METİN` | Metni renklendirir, yinelenebilir (ekran ve pencere) |
 | `--alert METİN` | Metni içeren yeni satırda uyarır, yinelenebilir |
 | `--plain` | Terminal olsa da düz çıktı |
-| `--gui` | Pencere açar, `gui` özelliğiyle derlenmiş olmalıdır |
+| `--gui` | Pencere açar, kaynak verilmezse dosya seçtirir. `gui` özelliğiyle derlenmiş olmalıdır |
+| `-h`, `--help` ve `-V`, `--version` | Yardımı ve sürümü yazar |
 | `-` | Dosya adı yerine: stdin'i kaynak olarak okur. Adı `-` olan dosya için `./-` yazabilirsiniz |
 
 Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` dosyasında durur
@@ -193,7 +220,8 @@ Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` do
   eskisi 5 saniye daha okunur. Yeni dosya boşken yalnızca eskisi izlenir, çünkü yazan program henüz
   eskisine yazıyor olabilir. Dosya okunan yerden kısaysa baştan okunur.
 - **Komutlar:** Her komut kendi oturumunda başlar. Çıkışta tüm süreç grubuna SIGTERM, 1 saniye sonra
-  gerekirse SIGKILL gönderilir. 30 saniyeden uzun çalışan komutun bekleme süresi 1 saniyeye döner.
+  gerekirse SIGKILL gönderilir. Masaüstünden açılan program kısa bir `PATH` aldığı için komutlar, `PATH`
+  dizinlerinden sonra `/opt/homebrew/bin`, `/usr/local/bin` ve `/usr/bin` altında da aranır. 30 saniyeden uzun çalışan komutun bekleme süresi 1 saniyeye döner.
 - **JSON:** Zaman için `time`, `timestamp`, `@timestamp`, `ts`; seviye için `level`, `severity`, `lvl`,
   `levelname`; mesaj için `message`, `msg`, `fields.message` alanlarına bakılır. Sayısal zaman UTC'ye
   çevrilir. pino ve bunyan'ın sayısal seviyeleri tanınır. `critical`, `alert`, `emergency` gibi ağır
@@ -230,14 +258,15 @@ cargo test --locked
 Pencere için `--features gui` eklenir. Gerçekten pencere açan test ekran gerektirir ve varsayılanda atlanır:
 
 ```sh
-xvfb-run -a cargo test --locked --features gui -- --include-ignored
+xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features gui -- --include-ignored
 ```
 
 ## Sınırlar
 
 - **macOS'ta denenmedi.** Geliştirme Linux'ta yapıldı. Kod Apple Silicon hedefi için `cargo clippy` ile
   hatasız denetlendi (pencere için `cargo check`), ancak orada çalıştırılmadı. Pencere de yalnızca Linux'ta (X11, Xvfb) denendi; Mac'te
-  görünümü, `Cmd` tuşları, menüsü ve kapanışı denenmedi. Wayland denenmedi.
+  görünümü, `Cmd` tuşları, menüsü, dosya seçme penceresi ve kapanışı denenmedi. `river-logs.app` da Mac'te
+  üretilip açılmadı; çift tıklamayla açılış Linux'ta aynı klasör yapısıyla denendi. Wayland denenmedi.
 - Satırlar varsayılan olarak geliş sırasıyla birleşir. `--sort` ve `--columns` düz çıktıda kullanılamaz.
 - Saat dilimi yazmayan zaman damgaları UTC sayılır. Yerel saatle yazan bir kaynak, öbürleriyle birlikte
   sıralanınca ya da nehirde kaymış görünür.
@@ -262,7 +291,11 @@ xvfb-run -a cargo test --locked --features gui -- --include-ignored
   sarılır; çok uzun bir metnin ilk 40 satırı görünür, kopyalama tamamını alır. Terminal ekranında da satırlar
   listede yana kaydırılır, ayrıntı sayfasında sarılır.
 - Seçilen zaman aralığı, saklanan filtrelere ve sonraki açılışa taşınmaz.
-- Sistemin dosya seçme penceresi yoksa görünen satırlar çalışma dizinine yazılır.
+- Sistemin dosya seçme penceresi yoksa görünen satırlar çalışma dizinine yazılır, açılacak dosyanın yolu kutuya
+  yazılır. Linux'taki sistem penceresi denenmedi, çünkü deneme ortamında yoktu.
+- Pencereden açılan dosyalar sonraki açılışta hatırlanmaz. Açık bir kaynak listeden çıkarılamaz, gizlenebilir.
+- Dosyayı uygulama simgesine sürüklemek desteklenmez.
+- Pencereye kaynak eklenince uyarılar 2 saniye susar, çünkü o sırada dosyanın eski satırları okunur.
 - Linux'ta `DISPLAY` ulaşılamayan bir ekranı gösteriyorsa pencere anlaşılır bir hata yerine panik iletisiyle kapanır.
 - Duraklatılmışken de yeni satırlar toplanır. Bellek sınırı aşılınca ekrandaki en eski satırlar düşer, hepsi düşünce ekranda bir açıklama görünür;
   çok yoğun loglarda `--max-lines` değerini artırabilirsiniz.
@@ -272,3 +305,9 @@ xvfb-run -a cargo test --locked --features gui -- --include-ignored
 - river-logs SIGKILL ile öldürülürse komutlarını kapatamaz. Kendi oturumunu açan alt süreçler de kapatılmaz.
 - Düz çıktıda okuyan taraf kapanırsa (`| head`), program bunu bir sonraki satırı yazarken fark eder.
 - En çok 64 kaynak izlenir. Windows desteklenmez.
+
+## Lisans
+
+[MIT](LICENSE). Kullanılan açık kaynak yazılımların ve pencerenin simgelerinin lisansları
+[THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Yazı tipi pakete konmaz, sistemdekiler kullanılır.
+Sürüm notları [CHANGELOG.md](CHANGELOG.md), güvenlik bildirimi [SECURITY.md](SECURITY.md) dosyasındadır.

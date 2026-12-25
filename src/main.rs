@@ -5,6 +5,7 @@ mod entry;
 mod export;
 mod filter;
 mod labels;
+mod launch;
 mod pattern;
 mod plain;
 mod rules;
@@ -39,7 +40,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    match cli::parse(std::env::args_os().skip(1))? {
+    match cli::parse(launch::arguments().into_iter())? {
         Command::Help => print!("{}", cli::HELP),
         Command::Version => println!("river-logs {}", env!("CARGO_PKG_VERSION")),
         Command::Follow(options) => app::follow(*options)?,

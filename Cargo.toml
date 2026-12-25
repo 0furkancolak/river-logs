@@ -6,6 +6,8 @@ description = "Follows several log files and commands on one screen"
 license = "MIT"
 repository = "https://github.com/0furkancolak/river-logs"
 readme = "README.md"
+keywords = ["log", "logs", "tail", "viewer", "tui"]
+categories = ["command-line-utilities", "development-tools"]
 publish = false
 
 [dependencies]

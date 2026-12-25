@@ -249,3 +249,14 @@ fn fast_typing_keeps_the_last_valid_pattern_although_it_was_not_applied_yet() {
     assert_eq!(filter.spec().include, "pay");
     assert!(error.is_some());
 }
+
+#[test]
+fn a_source_can_be_added_while_others_run() {
+    let mut state = state_with(0..2, 10);
+    state.add_source("db".into());
+    state.push(LogEntry::from_line(2, b"three"));
+    assert_eq!(state.counts.of_source(2), 1);
+    assert_eq!(state.visible_sources(), [0, 1, 2]);
+    state.select(2, Select::Replace);
+    assert_eq!(state.selected_text(), "db | three");
+}

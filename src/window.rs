@@ -36,6 +36,7 @@ mod log_list;
 mod log_row;
 mod main_view;
 mod map;
+mod opening;
 mod overview;
 mod river;
 mod state;
@@ -55,7 +56,18 @@ const MIN_HEIGHT: f32 = 400.0;
 
 actions!(
     river_logs,
-    [Quit, FocusFilter, FocusExclusion, Dismiss, TogglePause, ToggleSaved, ToggleGroups, ToggleLanes, Export]
+    [
+        Quit,
+        FocusFilter,
+        FocusExclusion,
+        Dismiss,
+        TogglePause,
+        ToggleSaved,
+        ToggleGroups,
+        ToggleLanes,
+        Export,
+        OpenFiles
+    ]
 );
 
 pub struct Setup {
@@ -80,7 +92,8 @@ pub fn run(setup: Setup) {
     gpui_platform::application().with_assets(Icons).run(move |cx| {
         gpui_component::init(cx);
         bind_keys(cx);
-        cx.set_menus([Menu::new(TITLE).items([MenuItem::action("Quit", Quit)])]);
+        cx.set_menus([Menu::new(TITLE)
+            .items([MenuItem::action("Open Files...", OpenFiles), MenuItem::action("Quit", Quit)])]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_window_closed(|cx, _| cx.quit()).detach();
 
@@ -92,9 +105,10 @@ pub fn run(setup: Setup) {
         let remembered = current.clone();
         // Dropping the sources waits until their commands are gone. Nothing after `run` is certain
         // to happen, so this is the place for it.
-        let mut sources = Some(setup.sources);
+        let sources = Rc::new(RefCell::new(Some(setup.sources)));
+        let running = sources.clone();
         cx.on_app_quit(move |_| {
-            drop(sources.take());
+            drop(running.take());
             remember(&settings, &saved, &remembered.borrow());
             async {}
         })
@@ -102,7 +116,7 @@ pub fn run(setup: Setup) {
 
         let settings = view.settings.clone();
         let state = WindowState::new(setup.names, view);
-        let feed = Feed { entries: setup.entries, source_states, stop: setup.stop };
+        let feed = Feed { entries: setup.entries, source_states, sources, stop: setup.stop };
         let opened = cx.open_window(window_options(size, cx), move |window, cx| {
             let view = cx.new(|cx| MainView::new(state, feed, settings, current, window, cx));
             cx.new(|cx| Root::new(view, window, cx))
@@ -158,6 +172,8 @@ fn window_options(remembered_size: Option<(f32, f32)>, cx: &App) -> WindowOption
     let bounds = Bounds::centered(None, wanted, cx);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
+        // The desktop finds the icon of the window by this name.
+        app_id: Some(TITLE.into()),
         window_min_size: Some(size(px(MIN_WIDTH), px(MIN_HEIGHT))),
         titlebar: Some(TitlebarOptions { title: Some(TITLE.into()), ..TitlebarOptions::default() }),
         ..WindowOptions::default()
@@ -176,6 +192,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new(command_key!("g"), ToggleGroups, view),
         KeyBinding::new(command_key!("l"), ToggleLanes, view),
         KeyBinding::new(command_key!("s"), Export, view),
+        KeyBinding::new(command_key!("shift-o"), OpenFiles, view),
         KeyBinding::new("escape", Dismiss, view),
     ]);
     log_list::bind_keys(cx);

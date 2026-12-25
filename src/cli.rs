@@ -36,7 +36,7 @@ Options:
       --highlight <TEXT> Mark TEXT, can be repeated (screen and window)
       --alert <TEXT>     Tell when a new line contains TEXT, can be repeated
       --plain            Print lines instead of opening the screen
-      --gui              Open a window (needs a build with: --features gui)
+      --gui              Open a window, also without a FILE (needs a build with: --features gui)
   -h, --help             Show this help
   -V, --version          Show the version
 
@@ -134,7 +134,8 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
         }
         reader.reject_unused_value()?;
     }
-    if options.files.is_empty() && options.config.is_none() {
+    let can_ask_for_sources = options.output == OutputMode::Window;
+    if options.files.is_empty() && options.config.is_none() && !can_ask_for_sources {
         return Err("no sources given, pass files or --config, see --help".into());
     }
     Ok(Command::Follow(Box::new(options)))

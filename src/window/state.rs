@@ -123,6 +123,17 @@ impl WindowState {
         self.store.stop_counting();
     }
 
+    pub fn add_source(&mut self, name: String) {
+        self.names.push(name);
+        self.source_states.push(SourceState::default());
+        self.counts.add_source();
+    }
+
+    pub fn add_rules(&mut self, highlighter: Highlighter, alerts: AlertWatch) {
+        self.highlighter.extend(highlighter);
+        self.alerts.extend(alerts);
+    }
+
     pub fn toggle_source(&mut self, source: SourceId) {
         let hidden = &mut self.wanted_filter.hidden_sources;
         if !hidden.remove(&source) {

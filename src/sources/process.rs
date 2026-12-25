@@ -6,6 +6,7 @@ use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::launch;
 use rustix::process::{Pid, Signal, kill_process_group, setsid, test_kill_process_group};
 
 /// Time between SIGTERM and SIGKILL.
@@ -21,7 +22,12 @@ pub struct ProcessGroup {
 impl ProcessGroup {
     pub fn spawn(program: &str, args: &[String]) -> io::Result<Self> {
         let mut command = Command::new(program);
-        command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        command
+            .args(args)
+            .env("PATH", launch::command_path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         // SAFETY: setsid is async-signal-safe and the closure does not touch memory of the parent.
         unsafe { command.pre_exec(start_session) };
         let leader = command.spawn()?;

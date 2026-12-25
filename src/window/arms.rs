@@ -6,7 +6,8 @@ use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{Icon, IconName, Selectable, Sizable};
 
-use super::main_view::{MainView, WindowWidth};
+use super::OpenFiles;
+use super::main_view::{KEY_CONTEXT, MainView, WindowWidth};
 use super::text;
 use super::theme::{Palette, SMALL_SIZE, tint};
 use crate::entry::{Level, SourceId};
@@ -23,13 +24,21 @@ impl MainView {
         for source in 0..self.state.names.len() {
             arms.push(self.render_arm(source, cx).into_any_element());
         }
+        let open = Button::new("open-files")
+            .icon(IconName::Plus)
+            .small()
+            .ghost()
+            .accessibility_label("Open files")
+            .tooltip_with_action("Open files", &OpenFiles, Some(KEY_CONTEXT))
+            .on_click(cx.listener(|this, _, window, cx| this.choose_files(window, cx)));
+        arms.push(open.into_any_element());
         // Many sources scroll, so that the log keeps its room.
         let arms = div()
             .id("arms")
             .flex_1()
             .min_w(px(200.0))
             .overflow_x_scroll()
-            .child(div().flex().gap_2().children(arms));
+            .child(div().flex().items_center().gap_2().children(arms));
         div()
             .flex_none()
             .px_3()
@@ -50,8 +59,8 @@ impl MainView {
         let state = self.state.source_states[source];
         let (state_icon, state_name) = describe_state(state);
         let name = self.state.names[source].clone();
-        let action = if is_shown { "Click to hide its lines" } else { "Click to show its lines" };
-        let tooltip = format!("{name}: {state_name}. {action}");
+        // An open tooltip keeps its text after the click, so it names both directions.
+        let tooltip = format!("{name}: {state_name}. Click to hide or show its lines");
         div()
             .id(("arm", source))
             .flex_none()

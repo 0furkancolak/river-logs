@@ -61,10 +61,42 @@ struct SourceTable {
 /// Joins the sources of the config file with the files named on the command line.
 pub fn collect_sources(configured: Vec<SourceSpec>, files: &[PathBuf]) -> Result<Vec<SourceSpec>, String> {
     let mut specs = configured;
-    let names = file_source_names(files, &specs);
+    let names = file_source_names(files, &names_of(&specs));
     specs.extend(files.iter().zip(names).map(|(path, name)| SourceSpec { name, kind: kind_of(path) }));
-    check(&specs)?;
+    if specs.is_empty() {
+        return Err("the config file defines no [[source]]".into());
+    }
+    check(&names_of(&specs))?;
     Ok(specs)
+}
+
+/// Reads paths that are opened while the sources with the `known` names already run. A TOML file
+/// stands for everything that it defines.
+#[cfg(any(feature = "gui", test))]
+pub fn open_more(known: &[String], paths: &[PathBuf]) -> Result<Config, String> {
+    if let Some(path) = paths.iter().find(|path| !path.is_file()) {
+        return Err(format!("{} is not a file", path.display()));
+    }
+    let is_config = |path: &&PathBuf| path.extension().is_some_and(|extension| extension == "toml");
+    let (configs, files): (Vec<_>, Vec<_>) = paths.iter().partition(is_config);
+    let mut opened = Config::default();
+    for path in configs {
+        let config = load(path)?;
+        opened.sources.extend(config.sources);
+        opened.highlights.extend(config.highlights);
+        opened.alerts.extend(config.alerts);
+    }
+    let files: Vec<PathBuf> = files.into_iter().cloned().collect();
+    let taken = [known, &names_of(&opened.sources)].concat();
+    let names = file_source_names(&files, &taken);
+    let to_spec = |(path, name)| SourceSpec { name, kind: SourceKind::File(path) };
+    opened.sources.extend(files.into_iter().zip(names).map(to_spec));
+    check(&[known, &names_of(&opened.sources)].concat())?;
+    Ok(opened)
+}
+
+fn names_of(specs: &[SourceSpec]) -> Vec<String> {
+    specs.iter().map(|spec| spec.name.clone()).collect()
 }
 
 fn kind_of(path: &Path) -> SourceKind {
@@ -133,11 +165,11 @@ fn to_spec(table: SourceTable, base: &Path) -> Result<SourceSpec, String> {
 }
 
 /// Uses the short file name where it is unique and the path as typed where it is not.
-fn file_source_names(files: &[PathBuf], configured: &[SourceSpec]) -> Vec<String> {
+fn file_source_names(files: &[PathBuf], taken: &[String]) -> Vec<String> {
     let short_names: Vec<String> = files.iter().map(|path| short_name(path)).collect();
     let is_unique = |name: &String| {
         let uses = short_names.iter().filter(|other| *other == name).count();
-        uses == 1 && configured.iter().all(|spec| spec.name != *name)
+        uses == 1 && !taken.contains(name)
     };
     let choose = |(path, short): (&PathBuf, &String)| {
         if is_unique(short) { short.clone() } else { strip_controls(&path.to_string_lossy()) }
@@ -152,16 +184,13 @@ fn short_name(path: &Path) -> String {
     strip_controls(&path.file_name().unwrap_or(path.as_os_str()).to_string_lossy())
 }
 
-fn check(specs: &[SourceSpec]) -> Result<(), String> {
-    if specs.is_empty() {
-        return Err("the config file defines no [[source]]".into());
-    }
-    if specs.len() > MAX_SOURCES {
-        return Err(format!("{} sources given, at most {MAX_SOURCES} are supported", specs.len()));
+fn check(names: &[String]) -> Result<(), String> {
+    if names.len() > MAX_SOURCES {
+        return Err(format!("{} sources given, at most {MAX_SOURCES} are supported", names.len()));
     }
     let mut seen = HashSet::new();
-    match specs.iter().find(|spec| !seen.insert(&spec.name)) {
-        Some(repeated) => Err(format!("source {:?} is given twice", repeated.name)),
+    match names.iter().find(|name| !seen.insert(*name)) {
+        Some(repeated) => Err(format!("source {repeated:?} is given twice")),
         None => Ok(()),
     }
 }

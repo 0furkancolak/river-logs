@@ -42,10 +42,11 @@ pub enum SourceKind {
 
 /// The running sources. Dropping it stops them and waits until no child process is left.
 pub struct Sources {
+    initial_lines: usize,
     stop: StopFlag,
+    /// While it is kept, the receiver waits for more, even when every source has ended.
+    sender: Option<SyncSender<LogEntry>>,
     command_threads: Vec<JoinHandle<()>>,
-    /// Only the window shows them.
-    #[cfg(feature = "gui")]
     states: Vec<SharedState>,
 }
 
@@ -56,20 +57,30 @@ impl Sources {
         stop: StopFlag,
     ) -> io::Result<(Self, Receiver<LogEntry>)> {
         let (sender, receiver) = sync_channel(CHANNEL_CAPACITY);
-        let mut sources = Self {
-            stop: stop.clone(),
-            command_threads: Vec::new(),
-            #[cfg(feature = "gui")]
-            states: Vec::new(),
-        };
-        for (source, spec) in specs.into_iter().enumerate() {
-            let state = SharedState::default();
-            #[cfg(feature = "gui")]
-            sources.states.push(state.clone());
-            let sink = Sink { source, sender: sender.clone(), stop: stop.clone(), state };
-            sources.start_one(spec.kind, initial_lines, sink)?;
+        let sender = Some(sender);
+        let mut sources =
+            Self { initial_lines, stop, sender, command_threads: Vec::new(), states: Vec::new() };
+        for spec in specs {
+            sources.add(spec.kind)?;
         }
         Ok((sources, receiver))
+    }
+
+    /// Starts one more source. Its number is the count of those before it.
+    pub fn add(&mut self, kind: SourceKind) -> io::Result<()> {
+        let Some(sender) = self.sender.clone() else {
+            return Err(io::Error::other("no more sources are accepted"));
+        };
+        let state = SharedState::default();
+        let sink = Sink { source: self.states.len(), sender, stop: self.stop.clone(), state: state.clone() };
+        self.start_one(kind, self.initial_lines, sink)?;
+        self.states.push(state);
+        Ok(())
+    }
+
+    /// Lets the receiver see the end when all sources have ended.
+    pub fn accept_no_more(&mut self) {
+        self.sender = None;
     }
 
     #[cfg(feature = "gui")]

@@ -33,6 +33,17 @@ make_app() {
     cp "$binary" "$contents/MacOS/$name"
 }
 
+add_desktop_entry() {
+    local share="dist/$folder/share"
+    local icons="$share/icons/hicolor/scalable/apps"
+    mkdir -p "$share/applications" "$icons"
+    cp "packaging/linux/$name.desktop" "$share/applications/"
+    cp assets/logo/logo.svg "$icons/$name.svg"
+}
+
+# The program would otherwise hold the paths, and so the user name, of whoever built it.
+separator=$'\x1f'
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build$separator--remap-path-prefix=$PWD=/build/$name"
 cargo build --release --locked ${features[@]+"${features[@]}"}
 binary="${CARGO_TARGET_DIR:-target}/release/$name"
 
@@ -51,6 +62,7 @@ if [ "$(uname)" = Darwin ]; then
     rm -f "dist/$archive"
     ditto -c -k --keepParent "dist/$folder" "dist/$archive"
 else
+    add_desktop_entry
     archive="$folder.tar.gz"
     tar -C dist -czf "dist/$archive" "$folder"
 fi
