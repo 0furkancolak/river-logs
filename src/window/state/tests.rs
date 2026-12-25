@@ -18,7 +18,9 @@ fn push_lines(state: &mut WindowState, lines: std::ops::Range<usize>) {
 }
 
 fn apply_wanted_filter(state: &mut WindowState) {
-    state.store.set_filter(Filter::compile(state.wanted_filter.clone()).unwrap());
+    let (filter, error) = state.usable_filter();
+    assert_eq!(error, None);
+    state.store.set_filter(filter);
 }
 
 #[test]
