@@ -2,7 +2,8 @@
 
 use std::io;
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use ratatui::DefaultTerminal;
@@ -27,8 +28,9 @@ const FRAME_TIME: Duration = Duration::from_millis(50);
 
 const BELL: char = '\u{7}';
 
-/// The library does not look for input at all when it may not wait.
-const INPUT_WAIT: Duration = Duration::from_millis(1);
+/// Drawing to a closed terminal fails, which is how the screen notices it. On macOS nothing else
+/// tells it when no signal arrives.
+const REDRAW_INTERVAL: Duration = Duration::from_secs(1);
 
 pub fn run(
     entries: &Receiver<LogEntry>,
@@ -53,16 +55,19 @@ fn show(
     entries: &Receiver<LogEntry>,
     stop: &StopFlag,
 ) -> io::Result<()> {
+    let events = read_events()?;
     let mut is_outdated = true;
+    let mut last_drawn = Instant::now();
     while !stop.load(Ordering::Relaxed) {
-        if is_outdated {
+        if is_outdated || last_drawn.elapsed() >= REDRAW_INTERVAL {
+            last_drawn = Instant::now();
             terminal.draw(|frame| draw::draw(frame, view))?;
             if view.take_signal() {
                 execute!(io::stdout(), Print(BELL))?;
             }
         }
         let has_new_lines = collect_for_one_frame(view, entries);
-        let input = handle_input(view)?;
+        let input = handle_input(view, &events)?;
         if input == Input::Quit {
             break;
         }
@@ -87,7 +92,7 @@ fn collect_for_one_frame(view: &mut View, entries: &Receiver<LogEntry>) -> bool 
             }
             Err(RecvTimeoutError::Timeout) => return has_new_lines,
             // Only happens while stopping. Sleeping keeps the last frames from spinning.
-            Err(RecvTimeoutError::Disconnected) => std::thread::sleep(left),
+            Err(RecvTimeoutError::Disconnected) => thread::sleep(left),
         }
     }
 }
@@ -99,16 +104,35 @@ enum Input {
     Quit,
 }
 
-fn handle_input(view: &mut View) -> io::Result<Input> {
+fn handle_input(view: &mut View, events: &Receiver<io::Result<Event>>) -> io::Result<Input> {
     let mut input = Input::Nothing;
-    while event::poll(INPUT_WAIT)? {
+    loop {
+        let event = match events.try_recv() {
+            Ok(event) => event?,
+            Err(TryRecvError::Empty) => return Ok(input),
+            Err(TryRecvError::Disconnected) => return Err(io::Error::other("reading keys ended")),
+        };
         input = Input::Handled;
-        if let Event::Key(key) = event::read()?
+        if let Event::Key(key) = event
             && key.kind != KeyEventKind::Release
             && keys::handle(key, view) == Outcome::Quit
         {
             return Ok(Input::Quit);
         }
     }
-    Ok(input)
+}
+
+/// Reads in a thread of its own, because reading from a closed terminal never returns.
+fn read_events() -> io::Result<Receiver<io::Result<Event>>> {
+    let (sender, events) = mpsc::channel();
+    thread::Builder::new().spawn(move || {
+        loop {
+            let event = event::read();
+            let has_failed = event.is_err();
+            if sender.send(event).is_err() || has_failed {
+                return;
+            }
+        }
+    })?;
+    Ok(events)
 }

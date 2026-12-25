@@ -25,8 +25,8 @@ const LEAVE_SCREEN: &str = "\u{1b}[?1049l";
 struct ScreenViewer {
     child: Child,
     controller: File,
-    /// Kept open so that the terminal modes can still be read after the program ended.
-    terminal: File,
+    /// Kept open so that the modes and the last output of the terminal outlive the program.
+    _terminal: File,
     output: Arc<Mutex<Vec<u8>>>,
 }
 
@@ -49,7 +49,7 @@ impl ScreenViewer {
     fn attach(child: Child, controller: File, terminal: File) -> Self {
         let output = Arc::new(Mutex::new(Vec::new()));
         collect(controller.try_clone().unwrap(), output.clone());
-        Self { child, controller, terminal, output }
+        Self { child, controller, _terminal: terminal, output }
     }
 
     fn press(&mut self, keys: &str) {
@@ -71,7 +71,8 @@ impl ScreenViewer {
 
     fn assert_terminal_is_restored(&self) {
         wait_until("the program leaves its screen", || self.output().contains(LEAVE_SCREEN));
-        let modes = tcgetattr(&self.terminal).unwrap().local_modes;
+        // macOS takes the other end away when a program that controls the terminal ends.
+        let modes = tcgetattr(&self.controller).unwrap().local_modes;
         assert!(modes.contains(LocalModes::ICANON | LocalModes::ECHO));
     }
 }
