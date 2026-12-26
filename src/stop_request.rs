@@ -33,11 +33,13 @@ pub fn watch() -> io::Result<StopFlag> {
         if let Some(stop) = STOP.get() {
             stop.store(true, Ordering::Relaxed);
         }
-        // After any other event the system ends the program as soon as this returns.
-        while !matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT) {
+        if matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT) {
+            return HANDLED;
+        }
+        // The console is closing, and the system ends the program as soon as this returns.
+        loop {
             std::thread::park();
         }
-        HANDLED
     }
 
     let stop = STOP.get_or_init(StopFlag::default).clone();
