@@ -2,9 +2,9 @@
 
 use std::fs::{File, Metadata};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
-use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::Path;
 
+use super::identity::is_same_file;
 use crate::sources::lines::LineSplitter;
 use crate::sources::{Sink, Stopped};
 
@@ -77,9 +77,8 @@ impl OpenLog {
         self.splitter.finish().map_or(Ok(()), |line| sink.line(&line))
     }
 
-    pub fn is_at(&self, at_path: &Metadata) -> io::Result<bool> {
-        let own = self.file.metadata()?;
-        Ok((own.dev(), own.ino()) == (at_path.dev(), at_path.ino()))
+    pub fn is_at(&self, path: &Path, at_path: &Metadata) -> io::Result<bool> {
+        is_same_file(&self.file, path, at_path)
     }
 
     fn rewind_if_truncated(&mut self, sink: &Sink) -> Result<(), Interruption> {
@@ -92,8 +91,9 @@ impl OpenLog {
     }
 }
 
-/// Finds where the last `count` lines start by reading blocks from the end.
-pub(super) fn last_lines_offset(file: &File, count: usize) -> io::Result<u64> {
+/// Finds where the last `count` lines start by reading blocks from the end. Moves the position of
+/// the file.
+pub(super) fn last_lines_offset(mut file: &File, count: usize) -> io::Result<u64> {
     let length = file.metadata()?.len();
     if count == 0 {
         return Ok(length);
@@ -105,7 +105,8 @@ pub(super) fn last_lines_offset(file: &File, count: usize) -> io::Result<u64> {
     while end > 0 {
         let start = end.saturating_sub(READ_BUFFER_BYTES as u64);
         let part = &mut block[..(end - start) as usize];
-        file.read_exact_at(part, start)?;
+        file.seek(SeekFrom::Start(start))?;
+        file.read_exact(part)?;
         for index in (0..part.len()).rev().filter(|index| part[*index] == b'\n') {
             line_breaks += 1;
             if line_breaks == count {

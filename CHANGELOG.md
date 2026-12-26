@@ -1,6 +1,12 @@
 # Değişiklikler
 
-## 0.1.0 (yayımlanmadı)
+## 0.1.1
+
+- Mac paketi Intel işlemcili Mac'lerde de çalışır
+- Windows (x86_64) paketi, pencereyle birlikte
+- Homebrew ve Scoop ile kurulum
+
+## 0.1.0
 
 İlk sürüm.
 
@@ -10,4 +16,4 @@
 - JSON ve `anahtar=değer` alanları, sütunlar, çok satırlı kayıtlar, benzer satırları gruplama.
 - Renklendirme ve uyarı kuralları, işaretler, dosyaya aktarma.
 - Kaynak verilmeden açılan pencere dosya seçtirir, açık pencereye yeni dosya eklenebilir.
-- macOS uygulaması ve Linux masaüstü girdisi içeren paketler. macOS paketi henüz denenmedi.
+- macOS uygulaması ve Linux masaüstü girdisi içeren paketler.

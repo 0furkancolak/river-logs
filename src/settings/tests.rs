@@ -74,8 +74,13 @@ fn the_place_follows_the_usual_variables() {
     let path = |config: Option<&str>, home: Option<&str>| {
         SettingsFile::below(config.map(Into::into), home.map(Into::into)).path
     };
-    assert_eq!(path(Some("/c"), Some("/h")), Some("/c/river-logs/settings.json".into()));
-    assert_eq!(path(Some("relative"), Some("/h")), Some("/h/.config/river-logs/settings.json".into()));
+    let (config, user, default) = match cfg!(windows) {
+        true => (r"C:\c", r"C:\u", r"C:\u\river-logs\settings.json"),
+        false => ("/c", "/h", "/h/.config/river-logs/settings.json"),
+    };
+    let chosen = PathBuf::from(config).join("river-logs").join("settings.json");
+    assert_eq!(path(Some(config), Some(user)), Some(chosen));
+    assert_eq!(path(Some("relative"), Some(user)), Some(default.into()));
     assert_eq!(path(None, None), None);
     assert_eq!(SettingsFile::default().read(), Ok(Settings::default()));
 }

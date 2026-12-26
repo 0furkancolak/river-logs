@@ -1,12 +1,14 @@
 //! The window. What it shows is tested without a display, in the unit tests.
 
 use std::fs;
+#[cfg(unix)]
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
-use rustix::process::{Pid, Signal, kill_process};
-
-use crate::support::{StopOnDrop, TempDir, program, wait_for_exit, wait_until, wait_until_process_is_gone};
+use crate::support::{
+    StopOnDrop, TempDir, ask_to_end, job_config, program, wait_for_exit, wait_until,
+    wait_until_process_is_gone,
+};
 
 #[cfg(target_os = "linux")]
 #[test]
@@ -19,7 +21,10 @@ fn a_missing_display_is_explained() {
 }
 
 /// Puts the program where a double click on macOS starts it.
-fn program_in_bundle(name: &str) -> (Bundle, Command) {
+#[cfg(unix)]
+fn program_in_bundle(name: &str) -> (Bundle, std::process::Command) {
+    use std::process::Command;
+
     let bundle =
         Bundle(Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}.app", std::process::id())));
     let directory = bundle.0.join("Contents/MacOS");
@@ -35,8 +40,10 @@ fn program_in_bundle(name: &str) -> (Bundle, Command) {
     (bundle, command)
 }
 
+#[cfg(unix)]
 struct Bundle(PathBuf);
 
+#[cfg(unix)]
 impl Drop for Bundle {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -53,6 +60,7 @@ fn a_double_click_asks_for_the_window() {
     assert!(String::from_utf8(output.stderr).unwrap().contains(expected));
 }
 
+#[cfg(unix)]
 #[test]
 #[ignore = "opens a window, so it needs a display"]
 fn a_double_click_opens_a_window_that_waits_for_files() {
@@ -64,7 +72,7 @@ fn a_double_click_opens_a_window_that_waits_for_files() {
     if let Some(status) = viewer.0.try_wait().unwrap() {
         panic!("the window closed by itself: {status}");
     }
-    kill_process(Pid::from_child(&viewer.0), Signal::TERM).unwrap();
+    ask_to_end(&viewer.0).unwrap();
     assert!(wait_for_exit(&mut viewer.0).success());
 }
 
@@ -73,9 +81,13 @@ fn a_double_click_opens_a_window_that_waits_for_files() {
 fn the_window_stays_open_and_leaves_no_command_behind() {
     let dir = TempDir::new();
     let pid_file = dir.path("pid");
-    let script = format!("echo $$ > {}; exec sleep 300", pid_file.display());
-    let config =
-        dir.write("s.toml", &format!("[[source]]\nname = 'job'\ncommand = ['sh', '-c', '{script}']\n"));
+    let config = dir.write(
+        "s.toml",
+        &job_config(
+            &format!("echo $$ > {}; exec sleep 300", pid_file.display()),
+            &format!("Set-Content {} $PID; sleep 300", pid_file.display()),
+        ),
+    );
     let mut viewer = program()
         .arg("--gui")
         .arg("-c")
@@ -91,7 +103,7 @@ fn the_window_stays_open_and_leaves_no_command_behind() {
         panic!("the window closed by itself: {status}");
     }
 
-    kill_process(Pid::from_child(&viewer.0), Signal::TERM).unwrap();
+    ask_to_end(&viewer.0).unwrap();
     let status = wait_for_exit(&mut viewer.0);
     assert!(status.success(), "{status}");
     wait_until_process_is_gone(&fs::read_to_string(pid_file).unwrap());

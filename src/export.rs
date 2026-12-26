@@ -2,17 +2,14 @@
 
 use std::fs::OpenOptions;
 use std::io::{BufWriter, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use crate::entry::LogEntry;
 use crate::entry::timestamp;
+use crate::private_file;
 
 #[cfg(test)]
 mod tests;
-
-/// Logs can contain private data, so only the user may read the file.
-const FILE_MODE: u32 = 0o600;
 
 /// All lines of a record, each with the name of the source, as the plain output prints them.
 pub fn record_text(entry: &LogEntry, name: &str) -> String {
@@ -41,7 +38,8 @@ pub fn write_file(
         #[cfg(feature = "gui")]
         Existing::Replace => options.create(true).truncate(true),
     };
-    let file = options.write(true).mode(FILE_MODE).open(path).map_err(explain)?;
+    // Logs can contain private data.
+    let file = private_file::open(options.write(true), path).map_err(explain)?;
     let mut out = BufWriter::new(file);
     let mut count = 0;
     for record in records {

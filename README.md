@@ -24,15 +24,32 @@ Koyu tema: [docs/ekran-koyu.png](docs/ekran-koyu.png)
 
 ## Kurulum
 
-Hazır paketler [Releases](https://github.com/0furkancolak/river-logs/releases) sayfasında yer alacak, henüz yayımlanmış
-bir sürüm yok.
+**macOS**, [Homebrew](https://brew.sh) ile. Paket Apple Silicon ve Intel işlemcide çalışır:
 
-- **macOS (Apple Silicon):** `.zip` dosyasını açıp `river-logs.app` uygulamasını Applications klasörüne
+```sh
+brew install --cask 0furkancolak/tap/river-logs
+```
+
+**Linux** için paket Releases sayfasındadır.
+
+**Windows**, [Scoop](https://scoop.sh) ile:
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install river-logs
+```
+
+Paketler [Releases](https://github.com/0furkancolak/river-logs/releases) sayfasından elle de indirilebilir. Pencere
+bütün paketlerde vardır.
+
+- **macOS (Apple Silicon ve Intel):** `.zip` dosyasını açıp `river-logs.app` uygulamasını Applications klasörüne
   taşıyabilirsiniz. Çift tıklayınca pencere açılır ve izlenecek dosyaları sorar. Terminalde kullanmak için aynı
-  klasördeki `river-logs` programını `PATH` üzerindeki bir dizine koyabilirsiniz. Paket Apple tarafından
-  onaylanmamışsa macOS ilk açılışı engeller; Sistem Ayarları → Gizlilik ve Güvenlik altından izin verebilirsiniz.
+  klasördeki `river-logs` programını `PATH` üzerindeki bir dizine koyabilirsiniz. Paket imzalı ve
+  Apple onaylıdır.
 - **Linux (x86_64):** `.tar.gz` dosyasını açıp `river-logs` programını `~/.local/bin` altına, `share` klasörünün
   içeriğini `~/.local/share` altına kopyalayabilirsiniz. Pencere uygulama menüsünde görünür.
+- **Windows (x86_64):** `.zip` içindeki `river-logs.exe` dosyasını `PATH` üzerindeki bir klasöre kopyalayabilirsiniz.
+  Çift tıklayınca pencere açılır. Paket imzasızdır, elle indirilirse Windows ilk açılışta uyarır.
 
 Kaynak koddan kurmak için Rust 1.101 ya da daha yenisi gerekir:
 
@@ -76,6 +93,10 @@ color = "magenta"              # cyan, green, yellow, blue, red da olabilir
 [[alert]]
 pattern = "payment failed"
 ```
+
+Windows'ta komut bir kabukta çalışmaz. Kabuk gerekiyorsa `command = ["cmd", "/C", "gcloud logging tail"]` yazılabilir,
+`.cmd` ve `.bat` dosyaları da böyle başlatılır. Dosya yolları tek tırnakla yazılabilir (`file = 'C:\logs\api.log'`), çift
+tırnakta ters bölü iki kez yazılır.
 
 `grep` boruya yazarken çıktısını biriktirir; `--line-buffered` her satırı hemen göndermesini sağlar.
 
@@ -185,7 +206,7 @@ Uzun seçeneklerin değerini boşlukla ya da `=` ile verebilirsiniz (`--level wa
 | `-` | Dosya adı yerine: stdin'i kaynak olarak okur. Adı `-` olan dosya için `./-` yazabilirsiniz |
 
 Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` dosyasında durur
-(`XDG_CONFIG_HOME` ayarlıysa onun altında).
+(`XDG_CONFIG_HOME` ayarlıysa onun altında), Windows'ta `%APPDATA%\river-logs\settings.json` dosyasında.
 
 ### Terminal ekranının tuşları
 
@@ -218,12 +239,13 @@ Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` do
 
 - **Kaynaklar:** Her kaynağın kendi iş parçacığı vardır. Hepsi 1024 satırlık tek bir kanala yazar.
   Kanal dolarsa kaynaklar bekler, bellek büyümez.
-- **Dosyalar:** Dosya 200 ms'de bir okunur. Yoldaki dosyanın kimliği (inode) değiştiyse yenisine geçilir,
+- **Dosyalar:** Dosya 200 ms'de bir okunur. Yoldaki dosyanın kimliği (inode, Windows'ta dosya numarası) değiştiyse yenisine geçilir,
   eskisi 5 saniye daha okunur. Yeni dosya boşken yalnızca eskisi izlenir, çünkü yazan program henüz
   eskisine yazıyor olabilir. Dosya okunan yerden kısaysa baştan okunur.
 - **Komutlar:** Her komut kendi oturumunda başlar. Çıkışta tüm süreç grubuna SIGTERM, 1 saniye sonra
   gerekirse SIGKILL gönderilir. Masaüstünden açılan program kısa bir `PATH` aldığı için komutlar, `PATH`
-  dizinlerinden sonra `/opt/homebrew/bin`, `/usr/local/bin` ve `/usr/bin` altında da aranır. 30 saniyeden uzun çalışan komutun bekleme süresi 1 saniyeye döner.
+  dizinlerinden sonra `/opt/homebrew/bin`, `/usr/local/bin` ve `/usr/bin` altında da aranır. Windows'ta komut görünmeyen bir konsolda ve bir iş nesnesinde
+  (Job Object) başlar, çıkışta alt süreçleriyle birlikte beklemeden kapatılır. 30 saniyeden uzun çalışan komutun bekleme süresi 1 saniyeye döner.
 - **JSON:** Zaman için `time`, `timestamp`, `@timestamp`, `ts`; seviye için `level`, `severity`, `lvl`,
   `levelname`; mesaj için `message`, `msg`, `fields.message` alanlarına bakılır. Sayısal zaman UTC'ye
   çevrilir. pino ve bunyan'ın sayısal seviyeleri tanınır. `critical`, `alert`, `emergency` gibi ağır
@@ -247,7 +269,7 @@ Kayıtlı filtreler ve pencere ayarları `~/.config/river-logs/settings.json` do
   açıkken seviyesi bilinmeyen satırlar gizlenir. Bildirimler her zaman görünür.
 - **Temizlik:** Terminal kontrol dizileri silinir, JSON içinde `\u001b` diye gizlenenler de buna dahildir.
   Sekme dört boşluk olur. Kapanmamış bir dizinin metni görünür kalır.
-- **Kapanış:** Terminal kapanırsa ya da SIGTERM, SIGINT, SIGHUP gelirse program komutlarıyla birlikte kapanır.
+- **Kapanış:** Terminal kapanırsa ya da SIGTERM, SIGINT, SIGHUP (Windows'ta `Ctrl+C` ya da `Ctrl+Break`) gelirse program komutlarıyla birlikte kapanır.
 
 Kontroller:
 
@@ -265,11 +287,20 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
 
 ## Sınırlar
 
+- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar. Pencere orada ekran kartı olmadan açılıp ekran
+  görüntüsüne bakıldı, kimse elle kullanmadı. Dosya seçme penceresi, `ssh` kaynakları ve pano orada denenmedi.
+- Windows'ta komutlara kapanmadan önce toparlanma süresi verilmez, çünkü görünmeyen konsollarına `Ctrl+Break`
+  ulaşmaz.
+- Windows'ta `ssh` parola sorarsa soru görünmez ve kaynak bekler. `-o BatchMode=yes` ile bunun yerine hata verir.
+- Windows'ta `*.log` gibi kalıpları kabuk açmaz, dosya adları tek tek yazılmalıdır. Windows PowerShell'in `>` ile
+  yazdığı UTF-16 dosyalar okunmaz, UTF-8 gerekir.
+- Windows'ta ayar dosyası ve dosyaya yazılan satırlar bulundukları klasörün izinlerini alır. Kullanıcı profili
+  başkalarına kapalıdır, profil dışında bir klasör açık olabilir.
 - macOS 27.3'te (Apple M4) denenenler: büyüyen, kısalan, adı değişen ve silinen dosyalar, stdin, 400 MB'lık bir dosya,
   terminal ekranı, terminalin kapanması, `Ctrl+C` ve pencere (açık ve koyu görünüm, `Cmd` tuşları, menü, dosyaya
   yazma, kapanış). Denenmeyenler: sistemin penceresinden dosya seçip açmak (pencere açılıyor, yolu yazarak açmak
-  denendi), ayrıntıdaki alan düğmeleri, `ssh` kaynakları, VoiceOver, Intel işlemcili Mac
-  ve `river-logs.app` paketi.
+  denendi), ayrıntıdaki alan düğmeleri, `ssh` kaynakları ve VoiceOver.
+  Intel sürümü gerçek bir Intel Mac'te değil, Rosetta ile denenir.
 - Pencerenin bugünkü hâli Linux'ta henüz çalıştırılmadı, yalnızca önceki hâli X11 (Xvfb) üzerinde denendi. Wayland
   hiç denenmedi.
 - Satırlar varsayılan olarak geliş sırasıyla birleşir. `--sort` ve `--columns` düz çıktıda kullanılamaz.
@@ -310,8 +341,9 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
 - `ssh` koptuğunda uzaktaki komutun kapanması karşı tarafa bağlıdır. Yeniden bağlanan komut eski satırları
   tekrar gösterebilir (`journalctl -n 0 -f` bunu önler).
 - river-logs SIGKILL ile öldürülürse komutlarını kapatamaz. Kendi oturumunu açan alt süreçler de kapatılmaz.
+  Windows'ta ikisini de sistem kapatır.
 - Düz çıktıda okuyan taraf kapanırsa (`| head`), program bunu bir sonraki satırı yazarken fark eder.
-- En çok 64 kaynak izlenir. Windows desteklenmez.
+- En çok 64 kaynak izlenir.
 
 ## Lisans
 

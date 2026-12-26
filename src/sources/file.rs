@@ -8,6 +8,7 @@ use std::time::Duration;
 use super::{Sink, SourceState, Stopped};
 
 mod compressed;
+mod identity;
 mod open_log;
 #[cfg(test)]
 mod tests;
@@ -109,7 +110,7 @@ impl<'a> Follower<'a> {
             return Ok(false);
         };
         let at_path = fs::metadata(&self.path)?;
-        Ok(at_path.len() > 0 && !current.is_at(&at_path)?)
+        Ok(at_path.len() > 0 && !current.is_at(&self.path, &at_path)?)
     }
 
     fn set_current_aside(&mut self) -> Result<(), Interruption> {

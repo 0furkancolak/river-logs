@@ -9,6 +9,9 @@ use super::open_log::last_lines_offset;
 use super::*;
 use crate::entry::LogEntry;
 
+/// How the system describes a file that is not there.
+const NO_SUCH_FILE: &str = if cfg!(windows) { "The system cannot find the file" } else { "No such file" };
+
 /// A directory that is removed at the end of the test.
 struct TempDir(PathBuf);
 
@@ -146,7 +149,7 @@ fn reports_a_missing_file_once_and_reads_it_in_full_when_it_appears() {
     let mut follower = Follower::new(dir.log(), 1, &sink);
     let notices = poll(&mut follower, &entries);
     assert_eq!(notices.len(), 1);
-    let expected_start = format!("-- {}: No such file", dir.log().display());
+    let expected_start = format!("-- {}: {NO_SUCH_FILE}", dir.log().display());
     assert!(notices[0].starts_with(&expected_start), "{notices:?}");
     assert!(notices[0].ends_with("waiting for the file"), "{notices:?}");
     assert_eq!(sink.state.get(), SourceState::Interrupted);

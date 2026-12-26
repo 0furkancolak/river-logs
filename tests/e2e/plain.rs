@@ -4,19 +4,20 @@ use std::fs;
 use std::io::{Read, Write};
 use std::process::Stdio;
 
-use crate::support::{TempDir, Viewer, append, program, wait_for_exit, wait_until_process_is_gone};
-use rustix::process::Signal;
+use crate::support::{
+    TempDir, Viewer, append, ask_to_end, job_config, program, wait_for_exit, wait_until_process_is_gone,
+};
+
+/// How the system describes a file that is not there, or whose directory is not there.
+const NOT_FOUND: &str = if cfg!(windows) { "The system cannot find the" } else { "No such file" };
 
 #[test]
 fn merges_files_and_commands_with_their_names() {
     let dir = TempDir::new();
     dir.write("api.log", "{\"time\":\"10:00\",\"level\":\"info\",\"msg\":\"ready\",\"port\":80}\n");
     let web = dir.write("web.log", "\u{1b}[32mplain\u{1b}[0m line\n");
-    let config = dir.write(
-        "sources.toml",
-        "[[source]]\nname = 'api'\nfile = 'api.log'\n\
-         [[source]]\nname = 'job'\ncommand = ['sh', '-c', 'echo from command; exec sleep 300']\n",
-    );
+    let job = job_config("echo from command; exec sleep 300", "echo \"from command\"; sleep 300");
+    let config = dir.write("sources.toml", &format!("[[source]]\nname = 'api'\nfile = 'api.log'\n{job}"));
     let viewer = Viewer::start(program().arg("--config").arg(config).arg(web));
     let mut lines = [viewer.next_line(), viewer.next_line(), viewer.next_line()];
     lines.sort();
@@ -50,24 +51,24 @@ fn follows_through_rotation_and_truncation() {
 #[test]
 fn restarts_a_dropped_command() {
     let dir = TempDir::new();
-    let config =
-        dir.write("s.toml", "[[source]]\nname = 'job'\ncommand = ['sh', '-c', 'echo up; kill -9 $$']\n");
+    let config = dir.write("s.toml", &job_config("echo up; kill -9 $$", "echo up; exit 9"));
+    let reason = if cfg!(windows) { "exit code: 9" } else { "signal: 9" };
     let viewer = Viewer::start(program().arg("-c").arg(config));
     assert_eq!(viewer.next_line(), "job | up");
     let notice = viewer.next_notice();
-    assert!(notice.contains("signal: 9") && notice.ends_with("restarting in 1 s"), "{notice}");
+    assert!(notice.contains(reason) && notice.ends_with("restarting in 1 s"), "{notice}");
     assert_eq!(viewer.next_line(), "job | up");
     assert!(viewer.next_notice().ends_with("restarting in 2 s"));
 }
 
+#[cfg(unix)]
 #[test]
 fn signals_end_the_program_and_its_commands() {
+    use rustix::process::Signal;
+
     for signal in [Signal::TERM, Signal::INT, Signal::HUP] {
         let dir = TempDir::new();
-        let config = dir.write(
-            "s.toml",
-            "[[source]]\nname = 'job'\ncommand = ['sh', '-c', 'sleep 300 & echo $!; echo $$; wait']\n",
-        );
+        let config = dir.write("s.toml", &job_config("sleep 300 & echo $!; echo $$; wait", ""));
         let mut viewer = Viewer::start(program().arg("-c").arg(config));
         let pids = [viewer.next_line(), viewer.next_line()];
         viewer.signal(signal);
@@ -76,14 +77,42 @@ fn signals_end_the_program_and_its_commands() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn ctrl_break_ends_the_program_and_its_commands() {
+    let dir = TempDir::new();
+    let script =
+        "(Start-Process ping \"-n 300 127.0.0.1\" -WindowStyle Hidden -PassThru).Id; $PID; sleep 300";
+    let config = dir.write("s.toml", &job_config("", script));
+    let mut viewer = Viewer::start(program().arg("-c").arg(config));
+    let pids = [viewer.next_line(), viewer.next_line()];
+    viewer.press_ctrl_break();
+    assert!(viewer.wait().success());
+    pids.iter().for_each(|line| wait_until_process_is_gone(line.trim_start_matches("job | ")));
+}
+
+/// Nobody can end the commands then, except the system.
+#[cfg(windows)]
+#[test]
+fn killing_the_program_ends_its_commands() {
+    let dir = TempDir::new();
+    let config = dir.write("s.toml", &job_config("", "$PID; sleep 300"));
+    let mut viewer = Viewer::start(program().arg("-c").arg(config));
+    let line = viewer.next_line();
+    viewer.kill();
+    assert!(!viewer.wait().success());
+    wait_until_process_is_gone(line.trim_start_matches("job | "));
+}
+
 #[test]
 fn a_reader_that_does_not_read_cannot_block_the_exit() {
     let dir = TempDir::new();
+    let pid_file = dir.path("pid");
     let config = dir.write(
         "s.toml",
-        &format!(
-            "[[source]]\nname = 'job'\ncommand = ['sh', '-c', 'echo $$ > {}; exec yes']\n",
-            dir.path("pid").display()
+        &job_config(
+            &format!("echo $$ > {}; exec yes", pid_file.display()),
+            &format!("Set-Content {} $PID; while (1) {{ echo y }}", pid_file.display()),
         ),
     );
     let mut child =
@@ -91,15 +120,15 @@ fn a_reader_that_does_not_read_cannot_block_the_exit() {
     // Proves that lines flow. The rest is left unread until the pipe is full.
     child.stdout.as_mut().unwrap().read_exact(&mut [0; 4096]).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(500));
-    rustix::process::kill_process(rustix::process::Pid::from_child(&child), Signal::TERM).unwrap();
+    ask_to_end(&child).unwrap();
     assert!(wait_for_exit(&mut child).success());
-    wait_until_process_is_gone(&fs::read_to_string(dir.path("pid")).unwrap());
+    wait_until_process_is_gone(&fs::read_to_string(pid_file).unwrap());
 }
 
 #[test]
 fn a_closed_output_ends_the_program_quietly() {
     let dir = TempDir::new();
-    let config = dir.write("s.toml", "[[source]]\nname = 'job'\ncommand = ['yes']\n");
+    let config = dir.write("s.toml", &job_config("exec yes", "while (1) { echo y }"));
     let mut child = program()
         .arg("-c")
         .arg(config)
@@ -121,7 +150,7 @@ fn bad_input_fails_with_a_reason() {
     let broken = dir.write("broken.toml", "[[source]\n");
     let cases = [
         (vec![], "no sources given"),
-        (vec!["--config".into(), dir.path("missing.toml")], "No such file"),
+        (vec!["--config".into(), dir.path("missing.toml")], NOT_FOUND),
         (vec!["--config".into(), broken], "TOML parse error"),
         (vec!["--regex".into(), "--filter=(".into(), "a.log".into()], "bad regular expression"),
     ];
@@ -140,7 +169,7 @@ fn a_missing_file_of_the_config_is_reported_with_its_path() {
     let viewer = Viewer::start(program().arg(format!("--config={}", config.display())));
     let notice = viewer.next_notice();
     let path = dir.path("logs/api.log");
-    assert!(notice.starts_with(&format!("api | -- {}: No such file", path.display())), "{notice}");
+    assert!(notice.starts_with(&format!("api | -- {}: {NOT_FOUND}", path.display())), "{notice}");
 }
 
 #[test]

@@ -175,9 +175,10 @@ fn render_examples(cx: &App) -> Div {
         .children(rows)
 }
 
-/// Shells replace a leading `~/`, here nobody else does.
+/// Shells replace a leading `~/`, here nobody else does. Windows also writes it as `~\`.
 fn expand_home(typed: &str) -> PathBuf {
-    match (typed.strip_prefix("~/"), std::env::home_dir()) {
+    let below_home = typed.strip_prefix('~').and_then(|rest| rest.strip_prefix(std::path::is_separator));
+    match (below_home, std::env::home_dir()) {
         (Some(rest), Some(home)) => home.join(rest),
         _ => typed.into(),
     }

@@ -8,6 +8,13 @@ cd "$(dirname "$0")/.."
 name=$(sed -n 's/^name = "\(.*\)"/\1/p' Cargo.toml | head -1)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 target=$(rustc -vV | sed -n 's/^host: //p')
+# One Mac package runs on Apple Silicon and Intel.
+mac_targets=(aarch64-apple-darwin x86_64-apple-darwin)
+exe=""
+case "$target" in
+    *-apple-darwin) target=universal-apple-darwin ;;
+    *-windows-*) exe=.exe ;;
+esac
 folder="$name-$version-$target"
 info_plist=packaging/macos/Info.plist
 features=()
@@ -44,13 +51,28 @@ add_desktop_entry() {
 # The program would otherwise hold the paths, and so the user name, of whoever built it.
 # Of several prefixes that fit, the last one counts.
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+if [ -n "$exe" ]; then
+    cargo_home=$(cygpath -w "$cargo_home")
+fi
 separator=$'\x1f'
 flags="--remap-path-prefix=$HOME=/build"
 flags+="$separator--remap-path-prefix=$cargo_home=/cargo"
 flags+="$separator--remap-path-prefix=$PWD=/$name"
 export CARGO_ENCODED_RUSTFLAGS="$flags"
-cargo build --release --locked ${features[@]+"${features[@]}"}
-binary="${CARGO_TARGET_DIR:-target}/release/$name"
+out="${CARGO_TARGET_DIR:-target}"
+if [ "$target" = universal-apple-darwin ]; then
+    programs=()
+    for mac_target in "${mac_targets[@]}"; do
+        cargo build --release --locked --target "$mac_target" ${features[@]+"${features[@]}"}
+        programs+=("$out/$mac_target/release/$name")
+    done
+    mkdir -p "$out/universal"
+    binary="$out/universal/$name"
+    lipo -create "${programs[@]}" -output "$binary"
+else
+    cargo build --release --locked ${features[@]+"${features[@]}"}
+    binary="$out/release/$name$exe"
+fi
 private_paths=("$cargo_home" "$PWD")
 # "/root" names nobody, and it is also a part of a D-Bus name in the program.
 if [ "$HOME" != /root ]; then
@@ -80,10 +102,14 @@ if [ "$(uname)" = Darwin ]; then
     archive="$folder.zip"
     rm -f "dist/$archive"
     ditto -c -k --keepParent "dist/$folder" "dist/$archive"
+elif [ -n "$exe" ]; then
+    archive="$folder.zip"
+    rm -f "dist/$archive"
+    (cd dist && 7z a -bso0 "$archive" "$folder")
 else
     add_desktop_entry
     archive="$folder.tar.gz"
     tar -C dist -czf "dist/$archive" "$folder"
 fi
-"dist/$folder/$name" --version
+"dist/$folder/$name$exe" --version
 echo "dist/$archive"

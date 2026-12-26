@@ -6,14 +6,18 @@ mod export;
 mod filter;
 mod labels;
 mod launch;
+#[cfg(windows)]
+mod own_console;
 mod pattern;
 mod plain;
+mod private_file;
 mod rules;
 mod sanitize;
 mod screen;
 mod settings;
 mod similar;
 mod sources;
+mod stop_request;
 mod store;
 mod timeline;
 mod view_options;

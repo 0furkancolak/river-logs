@@ -24,3 +24,27 @@ jobs:
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-dev libwayland-dev libfontconfig-dev xvfb
       - run: cargo clippy --locked --all-targets --features gui -- -D warnings
       - run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features gui -- --include-ignored
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      # The tests compare files byte by byte, so Git must not change their line ends.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt; rustup default stable
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets --features gui -- -D warnings
+      - run: cargo test --locked --features gui -- --include-ignored
+      - run: packaging/package.sh
+        shell: bash
+      # The machine has no graphics card, so Windows draws in software.
+      - run: |
+          1..200 | ForEach-Object { "2026-12-26T12:00:{0:d2}Z {1} request {2} status=200" -f ($_ % 60), ('INFO', 'INFO', 'WARN', 'ERROR')[$_ % 4], $_ } | Set-Content sample.log
+          packaging/windows/open-window.ps1 -Program (Get-Item dist/*/river-logs.exe) -Picture window.png -Arguments --gui, sample.log
+          packaging/windows/open-window.ps1 -Program (Get-Item dist/*/river-logs.exe) -Picture start.png
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window
+          path: "*.png"

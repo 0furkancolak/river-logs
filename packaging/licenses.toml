@@ -83,6 +83,11 @@ crates = ["zed-xim-*"]
 notice = "Copyright (c) 2020 Riey"
 source = "https://github.com/Riey/xim-rs LICENSE"
 
+[[holder]]
+crates = ["windows *", "windows-*", "windows_*"]
+notice = "Copyright (c) Microsoft Corporation."
+source = "https://github.com/microsoft/windows-rs license-mit"
+
 # Notices that cargo-about does not know. A file is in the repository, or "crate version:path".
 
 [[extra]]

@@ -2,12 +2,13 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::fs::{self, DirBuilder, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use crate::private_file;
 
 mod saved_filter;
 #[cfg(test)]
@@ -18,9 +19,10 @@ pub use saved_filter::SavedFilter;
 const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_FILTERS: usize = 100;
 const MAX_NAME_CHARS: usize = 60;
-/// Filters can contain private data, so only the user may read them.
-const FILE_MODE: u32 = 0o600;
-const DIRECTORY_MODE: u32 = 0o700;
+
+/// Where the settings of all programs are: a variable with a directory of the user, and what is below it.
+const USER_DIRECTORY: &str = if cfg!(windows) { "APPDATA" } else { "HOME" };
+const SETTINGS_BELOW: &str = if cfg!(windows) { "" } else { ".config" };
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
@@ -46,16 +48,17 @@ pub struct SettingsFile {
 }
 
 impl SettingsFile {
-    /// `$XDG_CONFIG_HOME/river-logs/settings.json`, or the same below `~/.config`.
+    /// `$XDG_CONFIG_HOME/river-logs/settings.json`, or the same below `~/.config`, on Windows below
+    /// `%APPDATA%`.
     pub fn of_user() -> Self {
-        Self::below(std::env::var_os("XDG_CONFIG_HOME"), std::env::var_os("HOME"))
+        Self::below(std::env::var_os("XDG_CONFIG_HOME"), std::env::var_os(USER_DIRECTORY))
     }
 
-    fn below(config_home: Option<OsString>, home: Option<OsString>) -> Self {
+    fn below(config_home: Option<OsString>, user_directory: Option<OsString>) -> Self {
         let absolute = |path: OsString| Some(PathBuf::from(path)).filter(|path| path.is_absolute());
         let base = config_home
             .and_then(absolute)
-            .or_else(|| home.and_then(absolute).map(|home| home.join(".config")));
+            .or_else(|| Some(user_directory.and_then(absolute)?.join(SETTINGS_BELOW)));
         Self { path: base.map(|base| base.join("river-logs").join("settings.json")) }
     }
 
@@ -115,12 +118,13 @@ impl SettingsFile {
 }
 
 /// Writes a new file next to the old one and swaps them, so that a crash leaves one of the two.
+/// Filters can contain private data, so only the user may read it.
 fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(directory) = path.parent() {
-        DirBuilder::new().recursive(true).mode(DIRECTORY_MODE).create(directory)?;
+        private_file::create_directories(directory)?;
     }
     let draft = path.with_extension(format!("{}.tmp", std::process::id()));
-    let mut file = OpenOptions::new().write(true).create(true).truncate(true).mode(FILE_MODE).open(&draft)?;
+    let mut file = private_file::open(OpenOptions::new().write(true).create(true).truncate(true), &draft)?;
     let result = file.write_all(text.as_bytes()).and_then(|()| fs::rename(&draft, path));
     if result.is_err() {
         let _ = fs::remove_file(&draft);

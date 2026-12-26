@@ -7,21 +7,34 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 mod tests;
 
-/// Where users install commands. Programs opened from the desktop get a PATH without them.
-const USUAL_COMMAND_DIRECTORIES: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
+/// Where users install commands. Programs opened from the desktop get a PATH without them. On Windows
+/// they get the same PATH as a console.
+const USUAL_COMMAND_DIRECTORIES: &[&str] =
+    if cfg!(windows) { &[] } else { &["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] };
 
-/// The arguments of the program. An application bundle is opened without any and has no terminal,
-/// so it shows the window.
+/// The arguments of the program. A double click gives none and no terminal to answer in, so it
+/// shows the window.
 pub fn arguments() -> Vec<OsString> {
     let given: Vec<OsString> = env::args_os().skip(1).collect();
-    let is_bundle = env::current_exe().is_ok_and(|program| is_in_bundle(&program));
-    if !given.is_empty() || !is_bundle {
+    if !given.is_empty() || !is_opened_by_double_click() {
         return given;
     }
     leave_root_directory();
     vec!["--gui".into()]
 }
 
+#[cfg(unix)]
+fn is_opened_by_double_click() -> bool {
+    env::current_exe().is_ok_and(|program| is_in_bundle(&program))
+}
+
+/// Windows then opens a new console, while a shell shares its own.
+#[cfg(windows)]
+fn is_opened_by_double_click() -> bool {
+    crate::own_console::exists()
+}
+
+#[cfg(unix)]
 fn is_in_bundle(program: &Path) -> bool {
     let Some(directory) = program.parent() else {
         return false;
@@ -47,11 +60,11 @@ pub fn command_path() -> OsString {
 fn with_usual_directories(path: &OsStr) -> OsString {
     let mut directories: Vec<PathBuf> =
         if path.is_empty() { Vec::new() } else { env::split_paths(path).collect() };
-    for usual in USUAL_COMMAND_DIRECTORIES.map(PathBuf::from) {
+    for usual in USUAL_COMMAND_DIRECTORIES.iter().map(PathBuf::from) {
         if !directories.contains(&usual) {
             directories.push(usual);
         }
     }
-    // Only a directory with a colon in its name cannot be joined, and splitting makes none.
+    // Only a directory with a separator in its name cannot be joined, and splitting makes none.
     env::join_paths(directories).unwrap_or_else(|_| path.into())
 }

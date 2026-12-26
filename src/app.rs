@@ -2,10 +2,7 @@
 
 use std::fs::File;
 use std::io::{self, IsTerminal};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use std::sync::atomic::Ordering;
 
 use crate::cli::{Options, OutputMode};
 use crate::config::Config;
@@ -13,12 +10,15 @@ use crate::filter::Filter;
 use crate::plain::PlainOptions;
 use crate::rules::{AlertWatch, Highlighter, RuleSpec};
 use crate::settings::SettingsFile;
-use crate::sources::{SourceKind, Sources, StopFlag};
+use crate::sources::{SourceKind, Sources};
 use crate::store::Order;
 use crate::view_options::ViewOptions;
 #[cfg(feature = "gui")]
 use crate::window;
-use crate::{config, plain, screen, worker};
+use crate::{config, plain, screen, stop_request, worker};
+
+/// The terminal that controls the program, also while the standard input is something else.
+const KEYBOARD: &str = if cfg!(windows) { "CONIN$" } else { "/dev/tty" };
 
 pub fn follow(options: Options) -> Result<(), String> {
     let Config { sources, mut highlights, mut alerts } =
@@ -56,7 +56,7 @@ pub fn follow(options: Options) -> Result<(), String> {
         return Err("--sort and --columns need the screen or the window, not the plain output".into());
     }
 
-    let stop = stop_on_signals().map_err(|error| format!("cannot handle signals: {error}"))?;
+    let stop = stop_request::watch().map_err(|error| format!("cannot handle signals: {error}"))?;
     let (mut sources, entries) = Sources::start(specs, options.initial_lines, stop.clone())
         .map_err(|error| format!("cannot start the sources: {error}"))?;
 
@@ -64,6 +64,8 @@ pub fn follow(options: Options) -> Result<(), String> {
     let result = match output {
         #[cfg(feature = "gui")]
         Output::Window => {
+            #[cfg(windows)]
+            crate::own_console::close();
             window::run(window::Setup { sources, entries, names, view, stop });
             return Ok(());
         }
@@ -108,14 +110,6 @@ fn choose_output(mode: OutputMode, reads_input: bool) -> Result<Output, String> 
 /// The screen needs a terminal for its output and for the keys. While the standard input is a
 /// source, the keys come from the terminal that controls the program.
 fn has_terminal(reads_input: bool) -> bool {
-    let has_keys = if reads_input { File::open("/dev/tty").is_ok() } else { io::stdin().is_terminal() };
+    let has_keys = if reads_input { File::open(KEYBOARD).is_ok() } else { io::stdin().is_terminal() };
     has_keys && io::stdout().is_terminal()
-}
-
-fn stop_on_signals() -> io::Result<StopFlag> {
-    let stop = Arc::new(AtomicBool::new(false));
-    for signal in [SIGINT, SIGTERM, SIGHUP] {
-        signal_hook::flag::register(signal, stop.clone())?;
-    }
-    Ok(stop)
 }
