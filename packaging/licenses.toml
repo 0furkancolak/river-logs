@@ -88,6 +88,11 @@ crates = ["windows *", "windows-*", "windows_*"]
 notice = "Copyright (c) Microsoft Corporation."
 source = "https://github.com/microsoft/windows-rs license-mit"
 
+[[holder]]
+crates = ["tauri-winrt-notification *"]
+notice = "Copyright 2017-2022 allenbenz\nCopyright (c) 2017 - Present Tauri Apps Contributors"
+source = "https://github.com/tauri-apps/winrt-notification LICENSE_MIT and src/lib.rs"
+
 # Notices that cargo-about does not know. A file is in the repository, or "crate version:path".
 
 [[extra]]
@@ -105,7 +110,7 @@ Copyright 2015 Marco Martin
 The file is used unchanged. Its source code is at
 https://crates.io/api/v1/crates/wayland-protocols-plasma/0.3.12/download
 The source code of the whole program, with Cargo.lock, is at https://github.com/0furkancolak/river-logs
-It can be built again with a changed version of that file. The macOS program does not contain it."""
+It can be built again with a changed version of that file. The other programs do not contain it."""
 files = ["wayland-protocols-plasma 0.3.12:plasma-wayland-protocols/LICENSES/LGPL-2.1-or-later.txt"]
 
 [[extra]]

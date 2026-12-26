@@ -161,7 +161,12 @@ impl MainView {
             }
         })
         .detach();
-        let path_input = text_input("Or type a path, such as /var/log/system.log", "", window, cx);
+        let path_hint = if cfg!(windows) {
+            r"Or type a path, such as C:\logs\app.log"
+        } else {
+            "Or type a path, such as /var/log/system.log"
+        };
+        let path_input = text_input(path_hint, "", window, cx);
         cx.subscribe_in(&path_input, window, |this, _, event: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = event {
                 this.open_typed_path(window, cx);
