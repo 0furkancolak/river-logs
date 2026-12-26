@@ -39,6 +39,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install river-logs
 ```
 
+Kurulum dosyaları [son sürümün sayfasında](https://github.com/0furkancolak/river-logs/releases/latest): Mac için `.dmg`, Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`. Windows dosyası imzasız olduğu için ilk açılışta uyarı çıkar.
+
 Paketler [Releases](https://github.com/0furkancolak/river-logs/releases) sayfasından elle de indirilebilir. Pencere
 bütün paketlerde vardır.
 
@@ -347,6 +349,6 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
 
 ## Lisans
 
-[MIT](LICENSE). Kullanılan açık kaynak yazılımların ve pencerenin simgelerinin lisansları
+[Apache-2.0](LICENSE). Kullanılan açık kaynak yazılımların ve pencerenin simgelerinin lisansları
 [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Yazı tipi pakete konmaz, sistemdekiler kullanılır.
 Sürüm notları [CHANGELOG.md](CHANGELOG.md), güvenlik bildirimi [SECURITY.md](SECURITY.md) dosyasındadır.

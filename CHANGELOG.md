@@ -1,7 +1,9 @@
 # Değişiklikler
 
-## 0.1.1
+## 0.2.0
 
+- Lisans MIT yerine Apache-2.0
+- Mac için disk görüntüsü (`.dmg`), Windows için kurulum programı, Debian ve Ubuntu için `.deb` paketi
 - Mac paketi Intel işlemcili Mac'lerde de çalışır
 - Windows (x86_64) paketi, pencereyle birlikte
 - Homebrew ve Scoop ile kurulum

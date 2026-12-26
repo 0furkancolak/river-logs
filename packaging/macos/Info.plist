@@ -5,7 +5,7 @@
     <key>CFBundleIdentifier</key>
     <string>io.github.0furkancolak.river-logs</string>
     <key>CFBundleName</key>
-    <string>river-logs</string>
+    <string>River Logs</string>
     <key>CFBundleExecutable</key>
     <string>river-logs</string>
     <key>CFBundleIconFile</key>

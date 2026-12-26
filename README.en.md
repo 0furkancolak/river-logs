@@ -33,6 +33,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install river-logs
 ```
 
+Installers are on [the page of the latest release](https://github.com/0furkancolak/river-logs/releases/latest): `.dmg` for Mac, `-setup.exe` for Windows, `.deb` for Debian and Ubuntu. The Windows file is not signed, so Windows warns when it is opened.
+
 The packages can also be downloaded by hand from the
 [Releases](https://github.com/0furkancolak/river-logs/releases) page. All of them contain the window.
 
@@ -106,5 +108,5 @@ On Windows commands do not run in a shell. Where one is needed, also for `.cmd` 
 
 ## License
 
-[MIT](LICENSE). The licenses of the used software and icons are in
+[Apache-2.0](LICENSE). The licenses of the used software and icons are in
 [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).

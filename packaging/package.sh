@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 name=$(sed -n 's/^name = "\(.*\)"/\1/p' Cargo.toml | head -1)
+display_name="River Logs"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 target=$(rustc -vV | sed -n 's/^host: //p')
 # One Mac package runs on Apple Silicon and Intel.
@@ -32,7 +33,7 @@ sign() {
 }
 
 make_app() {
-    local contents="dist/$folder/$name.app/Contents"
+    local contents="dist/$folder/$display_name.app/Contents"
     mkdir -p "$contents/MacOS" "$contents/Resources"
     sed "s/@VERSION@/$version/g" "$info_plist" > "$contents/Info.plist"
     cp packaging/macos/icon.icns "$contents/Resources/icon.icns"
@@ -96,8 +97,8 @@ if [ "$(uname)" = Darwin ]; then
     sign "dist/$folder/$name"
     if [ -f "$info_plist" ]; then
         make_app
-        plutil -lint "dist/$folder/$name.app/Contents/Info.plist"
-        sign "dist/$folder/$name.app"
+        plutil -lint "dist/$folder/$display_name.app/Contents/Info.plist"
+        sign "dist/$folder/$display_name.app"
     fi
     archive="$folder.zip"
     rm -f "dist/$archive"

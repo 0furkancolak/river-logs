@@ -1,9 +1,9 @@
 [package]
 name = "river-logs"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "Follows several log files and commands on one screen"
-license = "MIT"
+license = "Apache-2.0"
 repository = "https://github.com/0furkancolak/river-logs"
 readme = "README.md"
 keywords = ["log", "logs", "tail", "viewer", "tui"]
