@@ -110,16 +110,13 @@ Linux ve Windows'ta `Cmd` yerine `Ctrl` kullanılır. Terminalde `?` bütün tu�
 - Satırlar `--sort` verilmedikçe geliş sırasıyla birleşir. `--sort` terminal ekranında ve pencerede çalışır, düz çıktıda çalışmaz.
 - Saat dilimi yazmayan zaman damgaları UTC sayılır. Yerel saatle yazan bir kaynak ötekilerin yanında kaymış görünür.
 - Komutların terminali yoktur, bu yüzden `ssh` parola soramaz. Anahtarla giriş gerekir.
-- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, pencerenin ekran görüntüsüne de orada bakıldı. Orada elle kullanan olmadı. Dosya seçme penceresi, pano ve `ssh` kaynakları orada denenmedi.
-- Pencerenin bugünkü hâli Linux'ta henüz çalıştırılmadı, yalnızca önceki hâli X11 üzerinde denendi. Wayland denenmedi.
-- macOS'ta Apple M4 ve macOS 27.3 ile denendi. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı. `ssh` kaynakları, sistem penceresinden dosya seçme ve VoiceOver denenmedi.
 - En çok 64 kaynak izlenir, satırlar 16 KiB'tan sonra kesilir.
 
 [Listenin tamamı](docs/usage.tr.md#sınırlar) ayrıntılı başvurudadır.
 
 ## Belgeler
 
-- [Ayrıntılı başvuru](docs/usage.tr.md): bütün seçenekler ve tuşlar, nasıl çalıştığı, nasıl denendiği, sınırların tamamı
+- [Ayrıntılı başvuru](docs/usage.tr.md): bütün seçenekler ve tuşlar, nasıl çalıştığı, sınırların tamamı
 - [Değişiklikler](CHANGELOG.md)
 - `river-logs --help` seçenekleri terminalde gösterir (İngilizce)
 

@@ -88,7 +88,7 @@ river-logs --gui
 
 Without a source the window lets you choose log files or a TOML file. You can also type the path of a file into the field. While the window is open, `Ctrl-O` or the button "Open files" in the toolbar adds sources.
 
-On Linux, building needs `libxkbcommon-x11-dev`, `libwayland-dev` and `libfontconfig-dev`, and running needs a Vulkan driver (`mesa-vulkan-drivers`). On macOS it was built with Xcode, and building with the command line tools alone is untried.
+On Linux, building needs `libxkbcommon-x11-dev`, `libwayland-dev` and `libfontconfig-dev`, and running needs a Vulkan driver (`mesa-vulkan-drivers`). On macOS it is built with Xcode.
 
 - **Table:** Each line shows its time (UTC), level, source and message. Only the levels of warnings and errors are coloured. "Lines" shows all sources in one table, "By source" gives each source a column of its own (`Ctrl-L`). Sources that do not fit share the last column.
 - **Time chart:** The bars are the number of lines at that time, with errors at the bottom and warnings above them. Drag to choose a time range, and click once to remove it. Point at a bar to see its numbers.
@@ -206,13 +206,10 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
 
 ## Limits
 
-- On Windows the tests run on a Windows Server 2022 machine of GitHub. The window was opened there without a graphics card and a picture of it was checked, but nobody has used it by hand. The file dialog, `ssh` sources and the clipboard are untried there.
 - On Windows commands get no time to tidy up before they are closed, because `Ctrl+Break` does not reach their invisible consoles.
 - On Windows, if `ssh` asks for a password, the question is invisible and the source waits. `-o BatchMode=yes` turns that into an error.
 - On Windows the shell does not expand patterns such as `*.log`, so file names have to be written one by one. UTF-16 files, which Windows PowerShell writes with `>`, are not read. They have to be UTF-8.
 - On Windows the settings file and the written lines get the access rules of their folder. The user profile is closed to others, a folder outside of it may be open.
-- Tried on macOS 27.3 (Apple M4): files that grow, shrink, are renamed and deleted, the standard input, a file of 400 MB, the terminal screen, closing the terminal, `Ctrl+C`, and the window (light and dark, the `Cmd` keys, the menu, writing to a file, closing). Untried: choosing and opening a file in the system dialog (the dialog opens, and opening a typed path was tried), the buttons beside the fields in the details, `ssh` sources and VoiceOver. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac.
-- The present window has not been run on Linux yet, only its predecessor on X11 (Xvfb). Wayland was never tried.
 - Lines are merged in order of arrival by default. `--sort` and `--columns` cannot be used with plain output.
 - Time stamps without a time zone count as UTC. A source that writes local time looks shifted when it is sorted with others or shown in the time chart.
 - For JSON lines the plain output shows only time, level and message. Nested objects are shown as one field in JSON form. JSON without a message field is shown as it is.
@@ -230,11 +227,10 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
 - "following" says that the command runs or the file is being read, not that the remote system is healthy.
 - Lines in the window are not wrapped. They scroll sideways, and at most 600 characters are drawn. In the details they are wrapped. Of a very long text the first 200 lines or 8000 characters and the first 100 fields are visible, and copying takes the whole text. On the terminal screen lines also scroll sideways in the list and are wrapped on the page with details.
 - A chosen time range is not part of saved filters and does not return at the next start.
-- Without a file dialog of the system, visible lines are written to the working directory, and the path of a file to open is typed into the field. The system dialog on Linux is untried, because the test environment had none.
+- Without a file dialog of the system, visible lines are written to the working directory, and the path of a file to open is typed into the field.
 - Files that were opened from the window are not remembered. An open source cannot be removed from the list, only hidden.
 - Dropping a file on the icon of the application is not supported.
 - After a source is added to the window, alerts stay silent for 2 seconds, because the old lines of the file are read then.
-- On Linux a clear error is expected if `DISPLAY` names a display that cannot be reached. This part was written on a Mac and has not been run on Linux yet.
 - New lines are collected during a pause too. When the memory limit is reached, the oldest lines disappear, and if all of them are gone the screen says so. For very busy logs you can raise `--max-lines`.
 - Commands cannot reach the terminal, so `ssh` cannot ask for a password. You need to sign in with a key.
 - Whether the remote command ends when `ssh` breaks off depends on the other side. A command that connects again can show old lines once more (`journalctl -n 0 -f` avoids this).

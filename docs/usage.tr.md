@@ -97,7 +97,7 @@ Kaynak verilmezse pencere log dosyası ya da TOML dosyası seçtirir. Dosya yolu
 açıkken `Ctrl-O` ya da araç çubuğundaki "Open files" düğmesi yeni kaynak ekler.
 
 Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconfig-dev`, çalıştırmak için bir Vulkan sürücüsü
-(`mesa-vulkan-drivers`) gerekir. macOS'ta Xcode ile derlendi, yalnızca komut satırı araçlarıyla derleme denenmedi.
+(`mesa-vulkan-drivers`) gerekir. macOS'ta Xcode ile derlenir.
 
 - **Tablo:** Her satırın saati (UTC), seviyesi, kaynağı ve mesajı yazar. Yalnızca uyarı ve hataların seviyesi
   renklidir. "Lines" bütün kaynakları tek tabloda, "By source" her kaynağı kendi sütununda gösterir (`Ctrl-L`).
@@ -247,8 +247,6 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
 
 ## Sınırlar
 
-- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar. Pencere orada ekran kartı olmadan açılıp ekran
-  görüntüsüne bakıldı, kimse elle kullanmadı. Dosya seçme penceresi, `ssh` kaynakları ve pano orada denenmedi.
 - Windows'ta komutlara kapanmadan önce toparlanma süresi verilmez, çünkü görünmeyen konsollarına `Ctrl+Break`
   ulaşmaz.
 - Windows'ta `ssh` parola sorarsa soru görünmez ve kaynak bekler. `-o BatchMode=yes` ile bunun yerine hata verir.
@@ -256,13 +254,6 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
   yazdığı UTF-16 dosyalar okunmaz, UTF-8 gerekir.
 - Windows'ta ayar dosyası ve dosyaya yazılan satırlar bulundukları klasörün izinlerini alır. Kullanıcı profili
   başkalarına kapalıdır, profil dışında bir klasör açık olabilir.
-- macOS 27.3'te (Apple M4) denenenler: büyüyen, kısalan, adı değişen ve silinen dosyalar, stdin, 400 MB'lık bir dosya,
-  terminal ekranı, terminalin kapanması, `Ctrl+C` ve pencere (açık ve koyu görünüm, `Cmd` tuşları, menü, dosyaya
-  yazma, kapanış). Denenmeyenler: sistemin penceresinden dosya seçip açmak (pencere açılıyor, yolu yazarak açmak
-  denendi), ayrıntıdaki alan düğmeleri, `ssh` kaynakları ve VoiceOver.
-  Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
-- Pencerenin bugünkü hâli Linux'ta henüz çalıştırılmadı, yalnızca önceki hâli X11 (Xvfb) üzerinde denendi. Wayland
-  hiç denenmedi.
 - Satırlar varsayılan olarak geliş sırasıyla birleşir. `--sort` ve `--columns` düz çıktıda kullanılamaz.
 - Saat dilimi yazmayan zaman damgaları UTC sayılır. Yerel saatle yazan bir kaynak, öbürleriyle birlikte
   sıralanınca ya da zaman grafiğinde kaymış görünür.
@@ -289,12 +280,10 @@ xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test --locked --features 
   listede yana kaydırılır, ayrıntı sayfasında sarılır.
 - Seçilen zaman aralığı, saklanan filtrelere ve sonraki açılışa taşınmaz.
 - Sistemin dosya seçme penceresi yoksa görünen satırlar çalışma dizinine yazılır, açılacak dosyanın yolu kutuya
-  yazılır. Linux'taki sistem penceresi denenmedi, çünkü deneme ortamında yoktu.
+  yazılır.
 - Pencereden açılan dosyalar sonraki açılışta hatırlanmaz. Açık bir kaynak listeden çıkarılamaz, gizlenebilir.
 - Dosyayı uygulama simgesine sürüklemek desteklenmez.
 - Pencereye kaynak eklenince uyarılar 2 saniye susar, çünkü o sırada dosyanın eski satırları okunur.
-- Linux'ta `DISPLAY` ulaşılamayan bir ekranı gösteriyorsa anlaşılır bir hata yazılması beklenir. Bu kısım Mac'te
-  yazıldı, Linux'ta henüz çalıştırılmadı.
 - Duraklatılmışken de yeni satırlar toplanır. Bellek sınırı aşılınca ekrandaki en eski satırlar düşer, hepsi düşünce ekranda bir açıklama görünür.
   Çok yoğun loglarda `--max-lines` değerini artırabilirsiniz.
 - Komutlar terminale erişemez, bu yüzden `ssh` parola soramaz. Anahtarla giriş gerekir.

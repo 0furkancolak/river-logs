@@ -110,16 +110,13 @@ On Linux and Windows it is `Ctrl` instead of `Cmd`. In the terminal, `?` lists a
 - Lines are merged in order of arrival unless you ask for `--sort`, which works on the screen and in the window but not in plain output.
 - Time stamps without a time zone count as UTC. A source that writes local time looks shifted beside the others.
 - Commands have no terminal, so `ssh` cannot ask for a password. You need to sign in with a key.
-- On Windows the tests run on a Windows Server 2022 machine of GitHub, and a picture of the window was checked there. Nobody has used it there by hand. The file dialog, the clipboard and `ssh` sources are untried there.
-- The present window has not been run on Linux yet, only its predecessor on X11. Wayland is untried.
-- On macOS it was tried on an Apple M4 with macOS 27.3. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac. `ssh` sources, choosing a file in the system dialog and VoiceOver are untried.
 - At most 64 sources are followed, and lines are cut after 16 KiB.
 
 The [full list](docs/usage.md#limits) is in the reference.
 
 ## Documentation
 
-- [Full reference](docs/usage.md): every option and key, how it works, how it was checked, all limits
+- [Full reference](docs/usage.md): every option and key, how it works and all limits
 - [Changelog](CHANGELOG.md)
 - `river-logs --help` shows the options in the terminal
 

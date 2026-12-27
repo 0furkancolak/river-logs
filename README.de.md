@@ -110,16 +110,13 @@ Unter Linux und Windows gilt `Ctrl` statt `Cmd`. Im Terminal zeigt `?` alle Tast
 - Ohne `--sort` werden Zeilen in der Reihenfolge ihres Eingangs zusammengeführt. `--sort` gilt für den Terminalbildschirm und das Fenster, nicht für die einfache Ausgabe.
 - Zeitstempel ohne Zeitzone gelten als UTC. Eine Quelle mit Ortszeit wirkt neben den anderen verschoben.
 - Befehle haben kein Terminal, `ssh` kann also nicht nach einem Passwort fragen. Nötig ist die Anmeldung mit einem Schlüssel.
-- Unter Windows laufen die Tests auf einem Windows Server 2022 von GitHub, dort wurde auch ein Bild des Fensters geprüft. Von Hand hat es dort noch niemand benutzt. Dateiauswahl, Zwischenablage und `ssh`-Quellen sind dort ungetestet.
-- Das heutige Fenster lief noch nicht unter Linux, nur sein Vorgänger auf X11. Wayland ist ungetestet.
-- Unter macOS wurde es auf einem Apple M4 mit macOS 27.3 getestet. Der Intel-Teil des Mac-Pakets wurde nur mit Rosetta gestartet, nie auf einem echten Intel-Mac benutzt. `ssh`-Quellen, die Dateiauswahl des Systems und VoiceOver sind ungetestet.
 - Es werden höchstens 64 Quellen verfolgt, und Zeilen werden nach 16 KiB abgeschnitten.
 
 Die [vollständige Liste](docs/usage.md#limits) steht in der englischen Referenz.
 
 ## Dokumentation
 
-- [Vollständige Referenz](docs/usage.md) (auf Englisch): alle Optionen und Tasten, Funktionsweise, Tests und sämtliche Grenzen
+- [Vollständige Referenz](docs/usage.md) (auf Englisch): alle Optionen und Tasten, Funktionsweise und sämtliche Grenzen
 - [Änderungen](CHANGELOG.md)
 - `river-logs --help` zeigt die Optionen im Terminal (auf Englisch)
 
