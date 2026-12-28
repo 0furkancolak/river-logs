@@ -44,3 +44,6 @@ rustix = { version = "1.1.7", features = ["process", "pty", "stdio", "termios"] 
 [features]
 # The window needs many more dependencies, so it is built only on request.
 gui = ["dep:gpui", "dep:gpui-component", "dep:gpui-kit-assets", "dep:gpui_platform"]
+
+[dev-dependencies]
+tempfile = "3.27.0"
