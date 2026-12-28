@@ -4,6 +4,7 @@
 use gpui::{Action, App, KeyBinding, Menu, MenuItem};
 
 use super::main_view::KEY_CONTEXT;
+use super::update_bar::{CHECKS_LABEL, ChangeUpdateChecks, LOOK_LABEL, LookForUpdate};
 use super::{
     ChangeAppearance, Dismiss, Export, FocusExclusion, FocusFilter, OpenFiles, Quit, ShowSavedFilters, TITLE,
     ToggleGroups, ToggleLanes, ToggleOrder, TogglePause, ToggleSidePanel,
@@ -45,6 +46,10 @@ pub fn view_menu() -> Vec<MenuEntry> {
     ]
 }
 
+pub fn update_menu() -> Vec<MenuEntry> {
+    vec![entry(LOOK_LABEL, LookForUpdate), entry(CHECKS_LABEL, ChangeUpdateChecks)]
+}
+
 /// The menu bar of macOS. The window has the same commands in its own menu.
 pub fn set_menus(cx: &mut App) {
     let item = |MenuEntry { label, action }| MenuItem::Action {
@@ -55,7 +60,8 @@ pub fn set_menus(cx: &mut App) {
         disabled: false,
     };
     cx.set_menus([
-        Menu::new(TITLE).items([MenuItem::action("Quit river-logs", Quit)]),
+        Menu::new(TITLE)
+            .items(update_menu().into_iter().map(item).chain([MenuItem::action("Quit river-logs", Quit)])),
         Menu::new("File").items(file_menu().into_iter().map(item)),
         Menu::new("View").items(view_menu().into_iter().map(item)),
     ]);

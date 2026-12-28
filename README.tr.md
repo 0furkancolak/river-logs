@@ -38,6 +38,7 @@ River Logs dosyaları ve komutları birlikte okur, her satırda kaynağının ad
 - **Geliş veya zaman sırası.** `--sort` bütün kaynakların satırlarını zaman damgasına göre sıralar.
 - **Renklendirme ve uyarı.** Bir metin renklendirilebilir veya yeni bir satırda geçince uyarı alınabilir.
 - **Sıkıştırılmış loglar.** `.gz` olarak paketlenmiş eski dosyalar da okunur.
+- **Güncelleme.** Yeni sürüm çıkınca pencere haber verir, tıkladığınızda indirip kurar. Linux'ta indirme sayfasını açar. GitHub'a günde bir bakar, bunu menüden kapatabilirsiniz.
 
 ## Kurulum
 

@@ -20,6 +20,8 @@ mod sources;
 mod stop_request;
 mod store;
 mod timeline;
+#[cfg(feature = "gui")]
+mod update;
 mod view_options;
 #[cfg(feature = "gui")]
 mod window;

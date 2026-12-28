@@ -115,6 +115,7 @@ Linux'ta derlemek için `libxkbcommon-x11-dev`, `libwayland-dev` ve `libfontconf
   grubun satırları kalır.
 - **Kaydırma çubuğu:** Bütün listeyi küçük gösterir: kırmızı çizgi hata, mavi çizgi işaretlenmiş satırdır.
   Tıklayınca oraya gider.
+- **Güncelleme:** Pencere açılışta ve sonra günde bir kez GitHub'dan en yeni sürümü sorar. Yeni sürüm varsa altta bir çubuk çıkar. **Download** indirir, **Install and restart** kurup uygulamayı yeniden açar, siz tıklamadan çalışan iş kesilmez. Kurmadan önce macOS'ta geliştirici imzası, Windows'ta sürümün sağlama toplamı denetlenir. Arşivden ya da Scoop ile kurulan kopyalarda ve Linux paketlerinde bunun yerine indirme sayfası açılır. Menüdeki **Turn automatic update checks on or off** günlük bakışı kapatıp açar, **Check for updates** hemen bakar. GitHub'a giden soruda sizinle ya da dosyalarınızla ilgili bilgi yoktur. Terminal güncelleme aramaz.
 - Sağ üstteki menüde dosyaya yazma, zaman damgasına göre sıralama ve görünüm (sistem, açık, koyu) bulunur.
 - Pencerenin boyu, filtresi, sütunları ve seçilen görünüm sonraki açılışta geri gelir. Komut satırında filtre
   verilirse o geçerli olur. Görünüm seçilmediyse sistem ayarı izlenir.

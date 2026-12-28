@@ -35,6 +35,7 @@ mod status_bar;
 mod text;
 mod theme;
 mod toolbar;
+mod update_bar;
 mod widgets;
 
 use icons::Icons;

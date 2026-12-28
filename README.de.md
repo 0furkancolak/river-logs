@@ -38,6 +38,7 @@ River Logs liest Dateien und Befehle zusammen und zeigt einen Strom, in dem jede
 - **Nach Eingang oder nach Zeit.** `--sort` ordnet die Zeilen aller Quellen nach ihrem Zeitstempel.
 - **Hervorhebung und Alarm.** Ein Text lässt sich farbig markieren oder löst einen Alarm aus, sobald er in einer neuen Zeile steht.
 - **Komprimierte Logs.** Ältere, als `.gz` gepackte Dateien werden ebenfalls gelesen.
+- **Aktualisierungen.** Das Fenster meldet eine neue Version und installiert sie, wenn Sie klicken. Unter Linux öffnet es die Download-Seite. Die tägliche Anfrage bei GitHub lässt sich im Menü abschalten.
 
 ## Installation
 

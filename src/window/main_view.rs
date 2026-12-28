@@ -23,6 +23,7 @@ use super::log_row::ROW_HEIGHT;
 use super::overview::{Overview, Span};
 use super::state::WindowState;
 use super::theme::{self, BAR_HEIGHT, BODY_SIZE, Palette};
+use super::update_bar::{self, UpdateBar};
 use super::widgets::choice;
 use super::{
     ChangeAppearance, Dismiss, Export, FocusExclusion, FocusFilter, OpenFiles, ShowSavedFilters,
@@ -131,6 +132,7 @@ pub struct MainView {
     pub filter_error: Option<SharedString>,
     /// The result of the last command, such as copying.
     pub feedback: Option<SharedString>,
+    updates: Entity<UpdateBar>,
     /// Replacing the task cancels a filter that is out of date.
     filter_task: Option<Task<()>>,
 }
@@ -175,6 +177,7 @@ impl MainView {
         .detach();
         let list_focus = cx.focus_handle();
         list_focus.focus(window, cx);
+        let updates = cx.new(|cx| UpdateBar::new(update_look(cx), list_focus.clone(), cx));
         cx.spawn_in(window, async move |this, cx| {
             while let Ok(pause) = this.update_in(cx, Self::collect_lines) {
                 cx.background_executor().timer(pause).await;
@@ -209,6 +212,7 @@ impl MainView {
             saved_filters: Vec::new(),
             filter_error: None,
             feedback: None,
+            updates,
             filter_task: None,
         };
         view.read_saved_filters();
@@ -662,9 +666,24 @@ fn follow_input(
     .detach();
 }
 
+/// The colours for the bar about updates.
+fn update_look(cx: &gpui::App) -> update_bar::Look {
+    let palette = Palette::of(cx);
+    update_bar::Look {
+        background: palette.window,
+        border: palette.border,
+        text: palette.text,
+        accent: palette.accent,
+        accent_text: palette.on_accent,
+        hover: palette.hover,
+    }
+}
+
 impl Render for MainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.note_settings(window);
+        let look = update_look(cx);
+        self.updates.update(cx, |bar, _| bar.set_look(look));
         let palette = Palette::of(cx);
         let width = WindowWidth::of(window);
         let content = if self.state.names.is_empty() {
@@ -691,6 +710,7 @@ impl Render for MainView {
         add_actions(view, cx)
             .child(self.render_toolbar(width, window, cx))
             .child(content)
+            .child(self.updates.clone())
             .when(!self.state.names.is_empty(), |view| view.child(self.render_status_bar(cx)))
     }
 }

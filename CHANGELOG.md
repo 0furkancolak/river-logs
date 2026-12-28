@@ -1,5 +1,9 @@
 # Değişiklikler
 
+## 0.3.0
+
+- Pencere yeni sürüm çıktığını haber verir ve tıkladığınızda kurar. Günlük denetim menüden kapatılabilir
+
 ## 0.2.0
 
 - Lisans MIT yerine Apache-2.0

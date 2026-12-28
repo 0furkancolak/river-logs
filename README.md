@@ -38,6 +38,7 @@ River Logs reads files and commands together and shows one stream in which every
 - **Order of arrival or of time.** `--sort` orders the lines of all sources by their time stamps.
 - **Highlights and alerts.** Mark a text in colour, or be told when a new line contains it.
 - **Compressed logs.** Older files that were packed as `.gz` can be read too.
+- **Updates.** The window tells when a new version is out and installs it when you click. On Linux it opens the download page. The daily look at GitHub can be turned off in the menu.
 
 ## Install
 
